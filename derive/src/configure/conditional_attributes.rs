@@ -25,23 +25,29 @@ use syn::punctuated::Punctuated;
 ///
 /// # Returns
 ///
-/// Returns `(carrier_attributes, retained_attributes)` in source order.
+/// Returns presence conditions, reflection helpers, and retained source
+/// attributes in source order.
 #[must_use]
-pub(super) fn split_attributes(attributes: Vec<Attribute>) -> (Vec<Attribute>, Vec<Attribute>) {
-    let mut projected = Vec::new();
+pub(super) fn split_attributes(attributes: Vec<Attribute>) -> (Vec<Attribute>, Vec<Attribute>, Vec<Attribute>) {
+    let mut presence = Vec::new();
+    let mut reflection = Vec::new();
     let mut retained = Vec::new();
     for attribute in attributes {
-        match split_attribute(&attribute) {
-            (Some(carrier), Some(item)) => {
-                projected.push(carrier);
-                retained.push(item);
-            }
-            (Some(carrier), None) => projected.push(carrier),
-            (None, Some(item)) => retained.push(item),
-            (None, None) => {}
-        }
+        let (conditional, helper, item) = split_attribute(&attribute);
+        presence.extend(conditional);
+        reflection.extend(helper);
+        retained.extend(item);
     }
-    (projected, retained)
+    (presence, reflection, retained)
+}
+
+/// Keeps only source conditions that determine whether an item exists.
+#[must_use]
+pub(crate) fn presence_attributes(attributes: &[Attribute]) -> Vec<Attribute> {
+    attributes
+        .iter()
+        .filter_map(|attribute| split_attribute(attribute).0)
+        .collect()
 }
 
 /// Splits one source attribute according to its reflection and cfg content.
@@ -52,22 +58,22 @@ pub(super) fn split_attributes(attributes: Vec<Attribute>) -> (Vec<Attribute>, V
 ///
 /// # Returns
 ///
-/// Returns its carrier and retained forms, when either form is required.
+/// Returns presence, reflection, and retained forms when required.
 #[must_use]
-fn split_attribute(attribute: &Attribute) -> (Option<Attribute>, Option<Attribute>) {
+fn split_attribute(attribute: &Attribute) -> (Option<Attribute>, Option<Attribute>, Option<Attribute>) {
     if attribute.path().is_ident("cfg") {
-        return (Some(attribute.clone()), Some(attribute.clone()));
+        return (Some(attribute.clone()), None, Some(attribute.clone()));
     }
     if attribute.path().is_ident("reflect") {
-        return (Some(attribute.clone()), None);
+        return (None, Some(attribute.clone()), None);
     }
     if attribute.path().is_ident("cfg_attr") {
-        let Ok((carrier, item)) = split_cfg_attr(attribute) else {
-            return (Some(attribute.clone()), Some(attribute.clone()));
+        let Ok((presence, reflection, item)) = split_cfg_attr(attribute) else {
+            return (Some(attribute.clone()), None, Some(attribute.clone()));
         };
-        return (carrier, item);
+        return (presence, reflection, item);
     }
-    (None, Some(attribute.clone()))
+    (None, None, Some(attribute.clone()))
 }
 
 /// Splits nested cfg_attr branches without evaluating their predicates.
@@ -78,37 +84,42 @@ fn split_attribute(attribute: &Attribute) -> (Option<Attribute>, Option<Attribut
 ///
 /// # Returns
 ///
-/// Returns cfg/reflection branches for the carrier and all other branches for
-/// the original item.
+/// Returns cfg branches for presence, reflection helpers, and all remaining
+/// branches for the original item.
 ///
 /// # Errors
 ///
 /// Returns a syntax error for malformed cfg_attr meta syntax.
-fn split_cfg_attr(attribute: &Attribute) -> Result<(Option<Attribute>, Option<Attribute>)> {
+fn split_cfg_attr(attribute: &Attribute) -> Result<(Option<Attribute>, Option<Attribute>, Option<Attribute>)> {
     let Meta::List(list) = &attribute.meta else {
-        return Ok((Some(attribute.clone()), Some(attribute.clone())));
+        return Ok((Some(attribute.clone()), None, Some(attribute.clone())));
     };
     let parser = Punctuated::<Meta, Token![,]>::parse_terminated;
     let values = parser.parse2(list.tokens.clone())?;
     if values.len() < 2 {
-        return Ok((Some(attribute.clone()), Some(attribute.clone())));
+        return Ok((Some(attribute.clone()), None, Some(attribute.clone())));
     }
     let Some(predicate) = values.first().cloned() else {
-        return Ok((Some(attribute.clone()), Some(attribute.clone())));
+        return Ok((Some(attribute.clone()), None, Some(attribute.clone())));
     };
-    let mut carrier = Vec::new();
+    let mut presence = Vec::new();
+    let mut reflection = Vec::new();
     let mut item = Vec::new();
     for value in values.into_iter().skip(1) {
-        let nested = split_meta(&value)?;
-        if let Some(value) = nested.0 {
-            carrier.push(value);
+        let (conditional, helper, retained) = split_meta(&value)?;
+        if let Some(value) = conditional {
+            presence.push(value);
         }
-        if let Some(value) = nested.1 {
+        if let Some(value) = helper {
+            reflection.push(value);
+        }
+        if let Some(value) = retained {
             item.push(value);
         }
     }
     Ok((
-        make_cfg_attr(attribute, &predicate, carrier)?,
+        make_cfg_attr(attribute, &predicate, presence)?,
+        make_cfg_attr(attribute, &predicate, reflection)?,
         make_cfg_attr(attribute, &predicate, item)?,
     ))
 }
@@ -126,19 +137,23 @@ fn split_cfg_attr(attribute: &Attribute) -> Result<(Option<Attribute>, Option<At
 /// # Errors
 ///
 /// Returns a syntax error for malformed nested cfg_attr syntax.
-fn split_meta(meta: &Meta) -> Result<(Option<Meta>, Option<Meta>)> {
+fn split_meta(meta: &Meta) -> Result<(Option<Meta>, Option<Meta>, Option<Meta>)> {
     if meta.path().is_ident("cfg") {
-        return Ok((Some(meta.clone()), Some(meta.clone())));
+        return Ok((Some(meta.clone()), None, Some(meta.clone())));
     }
     if meta.path().is_ident("reflect") {
-        return Ok((Some(meta.clone()), None));
+        return Ok((None, Some(meta.clone()), None));
     }
     if meta.path().is_ident("cfg_attr") {
         let attribute: Attribute = parse_quote!(#[#meta]);
-        let (carrier, item) = split_cfg_attr(&attribute)?;
-        return Ok((carrier.map(|value| value.meta), item.map(|value| value.meta)));
+        let (presence, reflection, item) = split_cfg_attr(&attribute)?;
+        return Ok((
+            presence.map(|value| value.meta),
+            reflection.map(|value| value.meta),
+            item.map(|value| value.meta),
+        ));
     }
-    Ok((None, Some(meta.clone())))
+    Ok((None, None, Some(meta.clone())))
 }
 
 /// Rebuilds a cfg_attr branch while retaining its original predicate.
@@ -174,20 +189,21 @@ mod tests {
 
     #[test]
     fn test_cfg_and_reflect_helpers_are_projected() {
-        let (carrier, retained) = split_attributes(vec![
+        let (presence, reflection, retained) = split_attributes(vec![
             parse_quote!(#[cfg(unix)]),
             parse_quote!(#[reflect(rename = "active")]),
             parse_quote!(#[inline]),
         ]);
-        assert_eq!(carrier.len(), 2, "cfg and reflect attributes must be projected");
+        assert_eq!(presence.len(), 1, "cfg controls only member presence");
+        assert_eq!(reflection.len(), 1, "reflect policy is an internal marker");
         assert_eq!(retained.len(), 2, "cfg and inline attributes must be retained");
         assert_eq!(
-            carrier[0].meta.to_token_stream().to_string(),
+            presence[0].meta.to_token_stream().to_string(),
             "cfg (unix)",
             "cfg must be projected to the carrier",
         );
         assert_eq!(
-            carrier[1].meta.to_token_stream().to_string(),
+            reflection[0].meta.to_token_stream().to_string(),
             "reflect (rename = \"active\")",
             "reflect policy must be projected to the carrier",
         );
@@ -195,6 +211,10 @@ mod tests {
             retained[0].meta.to_token_stream().to_string(),
             "cfg (unix)",
             "cfg must remain on the original item",
+        );
+        assert!(
+            !presence[0].path().is_ident("reflect"),
+            "reflection policy must use its own internal marker lane",
         );
         assert_eq!(
             retained[1].meta.to_token_stream().to_string(),
@@ -205,21 +225,21 @@ mod tests {
 
     #[test]
     fn test_nested_cfg_attr_splits_reflection_policy_and_item_attributes() {
-        let (carrier, retained) = split_attributes(vec![parse_quote!(
+        let (presence, reflection, retained) = split_attributes(vec![parse_quote!(
             #[cfg_attr(feature = "special", cfg(any()), reflect(no_invoke), inline)]
         )]);
-        assert_eq!(carrier.len(), 1, "nested cfg branch must produce one carrier attribute");
+        assert_eq!(presence.len(), 1, "nested cfg branch must control presence");
         assert_eq!(
             retained.len(),
             1,
             "nested item branch must produce one retained attribute"
         );
         assert!(
-            carrier[0].meta.to_token_stream().to_string().contains("cfg (any ())"),
+            presence[0].meta.to_token_stream().to_string().contains("cfg (any ())"),
             "nested cfg predicate must be projected to the carrier",
         );
         assert!(
-            carrier[0]
+            reflection[0]
                 .meta
                 .to_token_stream()
                 .to_string()
@@ -238,21 +258,22 @@ mod tests {
 
     #[test]
     fn test_recursive_cfg_attr_preserves_each_predicate_and_attribute_order() {
-        let (carrier, retained) = split_attributes(vec![parse_quote!(
+        let (presence, reflection, retained) = split_attributes(vec![parse_quote!(
             #[cfg_attr(feature = "outer", cfg_attr(target_os = "linux", reflect(no_invoke), inline), doc = "active")]
         )]);
-        let carrier = carrier[0].meta.to_token_stream().to_string();
+        assert!(presence.is_empty(), "attributes without cfg branches do not control presence");
+        let reflection = reflection[0].meta.to_token_stream().to_string();
         let retained = retained[0].meta.to_token_stream().to_string();
         assert!(
-            carrier.contains("feature = \"outer\""),
-            "outer predicate must be preserved on the carrier"
+            reflection.contains("feature = \"outer\""),
+            "outer predicate must guard the reflection marker"
         );
         assert!(
-            carrier.contains("target_os = \"linux\""),
-            "nested predicate must be preserved on the carrier"
+            reflection.contains("target_os = \"linux\""),
+            "nested predicate must guard the reflection marker"
         );
         assert!(
-            carrier.contains("reflect (no_invoke)"),
+            reflection.contains("reflect (no_invoke)"),
             "nested reflection policy must be projected"
         );
         assert!(

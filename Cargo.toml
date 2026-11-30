@@ -37,6 +37,7 @@ members = [
     "test-crates/conditional-feature",
     "test-crates/default-trait-thread-safe-producer",
     "test-crates/default-trait-thread-safe-consumer",
+    "tests/fixtures/conditional-attributes-consumer",
 ]
 exclude = [
     "fuzz",

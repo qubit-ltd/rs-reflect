@@ -15,6 +15,7 @@ use syn::Token;
 use syn::parse::Parser;
 use syn::punctuated::Punctuated;
 
+use crate::configure::presence_attributes;
 use crate::ir::TypeDeclarationIr;
 use crate::ir::TypeDeclarationKindIr;
 
@@ -92,14 +93,7 @@ pub(crate) fn field_cfg_attributes(
     fields
         .iter()
         .nth(field_index)
-        .map(|field| {
-            field
-                .attrs
-                .iter()
-                .filter(|attribute| attribute.path().is_ident("cfg") || attribute.path().is_ident("cfg_attr"))
-                .cloned()
-                .collect()
-        })
+        .map(|field| presence_attributes(&field.attrs))
         .unwrap_or_default()
 }
 
@@ -196,24 +190,44 @@ pub(crate) fn variant_cfg_attributes(declaration: &TypeDeclarationIr, variant_in
     data.variants
         .iter()
         .nth(variant_index)
-        .map(|variant| {
-            variant
-                .attrs
-                .iter()
-                .filter(|attribute| attribute.path().is_ident("cfg") || attribute.path().is_ident("cfg_attr"))
-                .cloned()
-                .collect()
-        })
+        .map(|variant| presence_attributes(&variant.attrs))
         .unwrap_or_default()
 }
 
 #[cfg(test)]
 mod tests {
+    use quote::ToTokens;
     use quote::quote;
 
     use crate::ir::DeclarationIr;
     use crate::ir::MacroKind;
     use crate::parse::parse_declaration;
+
+    #[test]
+    fn test_forwarded_cfg_attr_contains_only_presence_conditions() {
+        let parsed = parse_declaration(
+            MacroKind::Derive,
+            quote!(),
+            quote! {
+                struct Configured {
+                    #[cfg_attr(feature = "active", cfg_attr(target_os = "linux", cfg(any()), serde(rename = "wire")), doc = "source only")]
+                    value: u8,
+                }
+            },
+        )
+        .expect("the declaration must parse");
+        let DeclarationIr::Type(declaration) = parsed.declaration else {
+            panic!("the fixture must produce a type declaration");
+        };
+
+        let forwarded = super::field_cfg_attributes(&declaration, None, 0);
+        assert_eq!(forwarded.len(), 1);
+        let forwarded = forwarded[0].to_token_stream().to_string();
+        assert!(forwarded.contains("cfg_attr"), "{forwarded}");
+        assert!(forwarded.contains("cfg (any ())"), "{forwarded}");
+        assert!(!forwarded.contains("serde"), "{forwarded}");
+        assert!(!forwarded.contains("source only"), "{forwarded}");
+    }
 
     #[test]
     fn test_generic_definition_emits_codegen_v4_only() {

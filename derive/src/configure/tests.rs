@@ -76,6 +76,47 @@ fn test_trait_carrier_retains_macro_members_without_reflection_helpers() {
 }
 
 #[test]
+fn test_trait_carrier_preserves_recursive_cfg_attr_and_ordinary_member_attributes() {
+    let carrier = carrier_tokens(
+        MacroKind::Trait,
+        quote!(),
+        quote! {
+            #[async_trait::async_trait]
+            trait GeneratedService {
+                #[cfg_attr(feature = "serde_names", serde(rename = "wire_name"))]
+                #[doc = "retained for the original declaration"]
+                async fn read_value(&self);
+            }
+        },
+    );
+
+    assert!(carrier.contains("async_trait :: async_trait"), "{carrier}");
+    assert!(carrier.contains("cfg_attr"), "{carrier}");
+    assert!(carrier.contains("serde (rename = \"wire_name\")"), "{carrier}");
+    assert!(carrier.contains("retained for the original declaration"), "{carrier}");
+}
+
+#[test]
+fn test_impl_carrier_preserves_recursive_cfg_attr_and_outer_attribute_macro() {
+    let carrier = carrier_tokens(
+        MacroKind::Impl,
+        quote!(),
+        quote! {
+            #[async_trait::async_trait]
+            impl Service for Example {
+                #[cfg_attr(feature = "enabled", reflect(skip))]
+                async fn read_value(&self) -> u32 { 7 }
+            }
+        },
+    );
+
+    assert!(carrier.contains("async_trait :: async_trait"), "{carrier}");
+    assert!(carrier.contains("cfg_attr"), "{carrier}");
+    assert!(carrier.contains("reflect (skip)"), "{carrier}");
+    assert!(carrier.contains("fn read_value"), "{carrier}");
+}
+
+#[test]
 fn test_impl_carrier_rejects_non_impl_items() {
     let error = make_carrier(
         MacroKind::Impl,

@@ -105,11 +105,11 @@ pub(super) fn make_carrier(kind: MacroKind, arguments: TokenStream, item: TokenS
                     members.push((quote!(#member), Vec::new()));
                     continue;
                 };
-                let (projected, retained) = conditional_attributes::split_attributes(attributes.clone());
+                let (presence, reflection, retained) = conditional_attributes::split_attributes(attributes.clone());
                 if let Some(attributes) = trait_item_attributes_mut(&mut member) {
                     *attributes = retained;
                 }
-                members.push((quote!(#member), projected));
+                members.push((quote!(#member), presence.into_iter().chain(reflection).collect()));
             }
             let attrs = declaration.attrs.clone();
             (quote!(#declaration), members, attrs)
@@ -127,11 +127,11 @@ pub(super) fn make_carrier(kind: MacroKind, arguments: TokenStream, item: TokenS
                     members.push((quote!(#member), Vec::new()));
                     continue;
                 };
-                let (projected, retained) = conditional_attributes::split_attributes(attributes.clone());
+                let (presence, reflection, retained) = conditional_attributes::split_attributes(attributes.clone());
                 if let Some(attributes) = impl_item_attributes_mut(&mut member) {
                     *attributes = retained;
                 }
-                members.push((quote!(#member), projected));
+                members.push((quote!(#member), presence.into_iter().chain(reflection).collect()));
             }
             let attrs = declaration.attrs.clone();
             (quote!(#declaration), members, attrs)
@@ -161,7 +161,7 @@ pub(super) fn make_carrier(kind: MacroKind, arguments: TokenStream, item: TokenS
     };
     let kind_attribute: Attribute = parse_quote!(#[reflect_configure_kind(#kind_name)]);
     let fields: FieldsNamed = parse_quote!({ #(#fields),* });
-    let mut carrier_attributes = outer_attributes;
+    let mut carrier_attributes = conditional_attributes::presence_attributes(&outer_attributes);
     carrier_attributes.push(header_attribute);
     carrier_attributes.push(argument_attribute);
     carrier_attributes.push(kind_attribute);

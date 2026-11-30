@@ -190,10 +190,7 @@ fn expand_v4(declaration: TypeDeclarationIr, context: &ExpansionContext) -> syn:
             syn::Fields::Unnamed(_) => quote!(Self::#name(..)),
             syn::Fields::Named(_) => quote!(Self::#name { .. }),
         };
-        let cfg = variant
-            .attrs
-            .iter()
-            .filter(|attribute| attribute.path().is_ident("cfg") || attribute.path().is_ident("cfg_attr"));
+        let cfg = super::generics::variant_cfg_attributes(&declaration, index);
         let name = name.to_string();
         quote! {
             #(#cfg)*
