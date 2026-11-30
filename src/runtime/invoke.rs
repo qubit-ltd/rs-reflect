@@ -2023,6 +2023,8 @@ pub enum CaughtInvocationFailure<'call, M: ValueMode> {
 /// The origin of a borrow returned from a reflected method.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum BorrowOrigin {
+    /// The returned borrow does not depend on any invocation input.
+    Static,
     /// The borrow comes from the method receiver.
     Receiver,
     /// The borrow comes from the zero-based parameter at this index.
@@ -2149,28 +2151,28 @@ pub enum InvocationOutput<'call, M: ValueMode = Local> {
     Ref {
         /// The returned shared value.
         value: DynamicRef<'call, M>,
-        /// Receiver or parameter origins permitted by the method signature.
+        /// Static, receiver, or parameter origins permitted by the method signature.
         origins: Box<[BorrowOrigin]>,
     },
     /// Optional shared return borrow and its possible input origins.
     OptionalRef {
         /// `None` when the method returned no value.
         value: Option<DynamicRef<'call, M>>,
-        /// Receiver or parameter origins permitted by the method signature.
+        /// Static, receiver, or parameter origins permitted by the method signature.
         origins: Box<[BorrowOrigin]>,
     },
     /// A collection of shared return borrows and their possible input origins.
     RefSlice {
         /// Returned shared values.
         values: Box<[DynamicRef<'call, M>]>,
-        /// Receiver or parameter origins permitted by the method signature.
+        /// Static, receiver, or parameter origins permitted by the method signature.
         origins: Box<[BorrowOrigin]>,
     },
     /// Mutable return borrow and its input origin.
     Mut {
         /// The returned mutable value.
         value: DynamicMut<'call, M>,
-        /// Receiver or parameter from which the value is borrowed.
+        /// Static, receiver, or parameter from which the value is borrowed.
         origin: BorrowOrigin,
     },
     /// Asynchronous return value.

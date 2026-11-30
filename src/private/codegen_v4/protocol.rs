@@ -39,14 +39,31 @@ pub const fn assert_protocol_version(expected: u32) {
     );
 }
 
+/// Marks runtimes that support generated bindings for input-independent
+/// `'static` borrow results. Generated code calls this only when a binding
+/// needs `BorrowOrigin::Static`, so earlier v4 runtimes remain compatible with
+/// bindings that report only receiver or parameter origins.
+pub const fn assert_static_borrow_origin_supported() {
+    assert!(
+        PROTOCOL_VERSION == 4,
+        "static borrow origins require generated-code protocol v4",
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::PROTOCOL_VERSION;
     use super::assert_protocol_version;
+    use super::assert_static_borrow_origin_supported;
 
     #[test]
     fn test_accepts_the_current_protocol_version_at_runtime() {
         assert_protocol_version(PROTOCOL_VERSION);
+    }
+
+    #[test]
+    fn test_reports_static_borrow_origin_support() {
+        assert_static_borrow_origin_supported();
     }
 
     #[test]

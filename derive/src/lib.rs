@@ -96,6 +96,10 @@ pub fn ReflectImpl(attribute: TokenStream, item: TokenStream) -> TokenStream {
 /// pointer type. The pointer type must include the receiver and concrete
 /// argument and return types. The binding is available to the registration
 /// context that selects its target type and implementation.
+/// For associated functions whose first parameter is the reflected receiver,
+/// add `receiver = associated` or its alias `receiver = first`; Rust checks the
+/// selected parameter against the method signature. Without this option, the
+/// macro keeps its legacy type-based receiver inference.
 ///
 /// For trait methods, add `reflected_trait = Trait` for a local reflected
 /// trait or `external_trait = Handle` for an external trait handle. These
@@ -131,6 +135,9 @@ pub fn bind_method(input: TokenStream) -> TokenStream {
 /// catalog makes the binding discoverable; an explicit context still needs to
 /// select the target type before that binding participates in its method
 /// lookup.
+/// Associated functions may use `receiver = associated` or `receiver = first`
+/// to select the first function parameter as the reflected receiver. Omitting
+/// the option preserves legacy type-based receiver inference.
 ///
 /// Trait method registrations accept `reflected_trait = Trait` or
 /// `external_trait = Handle` identity hints, with the same caller assertion

@@ -15,15 +15,21 @@ use proc_macro2::TokenStream;
 use quote::ToTokens;
 use quote::format_ident;
 use quote::quote;
+use std::collections::HashSet;
 use syn::Expr;
 use syn::ExprPath;
 use syn::Lit;
+use syn::Lifetime;
 use syn::Result;
 use syn::Type;
+use syn::TypeFnPtr;
+use syn::TypeReference;
 use syn::parse2;
 use syn::spanned::Spanned;
+use syn::visit_mut::VisitMut;
 
 use self::binding_input::BindingInput;
+use self::binding_input::ReceiverHint;
 use self::trait_binding_hint::TraitBindingHint;
 use crate::expand::ExpansionContext;
 use crate::expand::generic_environment::GenericEnvironment;
@@ -52,11 +58,17 @@ pub(crate) fn expand(input: TokenStream) -> Result<TokenStream> {
 /// # Errors
 ///
 /// Returns a syntax diagnostic when the signature or trait binding is invalid.
-pub(crate) fn expand_with_context(input: TokenStream, context: &ExpansionContext) -> Result<TokenStream> {
+pub(crate) fn expand_with_context(
+    input: TokenStream,
+    context: &ExpansionContext,
+) -> Result<TokenStream> {
     let input: BindingInput = parse2(input)?;
     let asynchronous = input.asynchronous;
     let thread_safe = input.thread_safe;
-    if input.signature.unsafety.is_some() || input.signature.abi.is_some() || input.signature.variadic.is_some() {
+    if input.signature.unsafety.is_some()
+        || input.signature.abi.is_some()
+        || input.signature.variadic.is_some()
+    {
         return Err(syn::Error::new_spanned(
             input.signature,
             "bind_method! requires a safe, Rust ABI, non-variadic function signature",
@@ -119,11 +131,18 @@ pub(crate) fn expand_with_context(input: TokenStream, context: &ExpansionContext
         })
     };
     let inputs = &signature.inputs;
-    let first_is_receiver = inputs.first().is_some_and(|arg| {
-        receiver_target(&arg.ty).is_some_and(|candidate| {
-            candidate.to_token_stream().to_string() == target_type.to_token_stream().to_string()
+    let first_is_receiver = if matches!(
+        input.receiver.as_ref(),
+        Some(ReceiverHint::Associated | ReceiverHint::First)
+    ) {
+        !inputs.is_empty()
+    } else {
+        inputs.first().is_some_and(|arg| {
+            receiver_target(&arg.ty).is_some_and(|candidate| {
+                candidate.to_token_stream().to_string() == target_type.to_token_stream().to_string()
+            })
         })
-    });
+    };
     let mut input_types: Vec<Type> = inputs.iter().map(|arg| arg.ty.clone()).collect();
     let receiver_ty = if first_is_receiver {
         Some(input_types.remove(0))
@@ -163,7 +182,8 @@ pub(crate) fn expand_with_context(input: TokenStream, context: &ExpansionContext
         .enumerate()
         .map(|(index, ty)| {
             let ty_ir = crate::parse::convert_type(ty);
-            let expression = super::traits::type_expression(&ty_ir, &GenericEnvironment::new(), &facade);
+            let expression =
+                super::traits::type_expression(&ty_ir, &GenericEnvironment::new(), &facade);
             let passing = if is_mut_reference(ty) {
                 quote!(Mutable)
             } else if is_reference(ty) {
@@ -190,7 +210,8 @@ pub(crate) fn expand_with_context(input: TokenStream, context: &ExpansionContext
             syn::ReturnType::Type(_, ty) => (**ty).clone(),
         };
         let ty_ir = crate::parse::convert_type(&output_ty);
-        let expression = super::traits::type_expression(&ty_ir, &GenericEnvironment::new(), &facade);
+        let expression =
+            super::traits::type_expression(&ty_ir, &GenericEnvironment::new(), &facade);
         (
             quote!(#facade::__private::codegen_v4::invoke::ReturnMetadata::new(
                 #facade::__private::codegen_v4::invoke::ReturnKind::Future,
@@ -204,13 +225,16 @@ pub(crate) fn expand_with_context(input: TokenStream, context: &ExpansionContext
                 quote!(#facade::__private::codegen_v4::invoke::ReturnMetadata::unit()),
                 "Unit",
             ),
-            syn::ReturnType::Type(_, ty) if matches!(**ty, Type::Tuple(ref tuple) if tuple.elems.is_empty()) => (
-                quote!(#facade::__private::codegen_v4::invoke::ReturnMetadata::unit()),
-                "Unit",
-            ),
+            syn::ReturnType::Type(_, ty) if matches!(**ty, Type::Tuple(ref tuple) if tuple.elems.is_empty()) => {
+                (
+                    quote!(#facade::__private::codegen_v4::invoke::ReturnMetadata::unit()),
+                    "Unit",
+                )
+            }
             syn::ReturnType::Type(_, ty) => {
                 let ty_ir = crate::parse::convert_type(ty);
-                let expression = super::traits::type_expression(&ty_ir, &GenericEnvironment::new(), &facade);
+                let expression =
+                    super::traits::type_expression(&ty_ir, &GenericEnvironment::new(), &facade);
                 let (kind, kind_name) = if is_mut_reference(ty) {
                     (quote!(Mutable), "Mutable")
                 } else if is_reference(ty) {
@@ -239,20 +263,42 @@ pub(crate) fn expand_with_context(input: TokenStream, context: &ExpansionContext
             }
         }
     };
-    let generic_definition =
-        quote!(#facade::__private::codegen_v4::expression::GenericDefinitionMetadata::new(&[], &[]));
+    let return_borrow_origins = if !asynchronous {
+        match &signature.output {
+            syn::ReturnType::Type(_, output) if is_reference(output) => {
+                Some(borrow_origins(&signature, first_is_receiver, output)?)
+            }
+            _ => None,
+        }
+    } else {
+        None
+    };
+    let generic_definition = quote!(#facade::__private::codegen_v4::expression::GenericDefinitionMetadata::new(&[], &[]));
     let method_name = syn::LitStr::new(&method_ident.to_string(), method_ident.span());
-    let implementation = syn::LitStr::new(&target_type.to_token_stream().to_string(), method_path.span());
+    let implementation = syn::LitStr::new(
+        &target_type.to_token_stream().to_string(),
+        method_path.span(),
+    );
     let namespace = if let Some(qself) = &method_path.qself {
         let mut trait_path = syn::Path {
             leading_colon: method_path.path.leading_colon,
-            segments: method_path.path.segments.iter().take(qself.position).cloned().collect(),
+            segments: method_path
+                .path
+                .segments
+                .iter()
+                .take(qself.position)
+                .cloned()
+                .collect(),
         };
         let trait_name = syn::LitStr::new(&source_trait_path(&trait_path), trait_path.span());
-        let identity_arguments = trait_path.segments.last().and_then(|segment| match &segment.arguments {
-            syn::PathArguments::AngleBracketed(arguments) => Some(&arguments.args),
-            _ => None,
-        });
+        let identity_arguments =
+            trait_path
+                .segments
+                .last()
+                .and_then(|segment| match &segment.arguments {
+                    syn::PathArguments::AngleBracketed(arguments) => Some(&arguments.args),
+                    _ => None,
+                });
         let mut identity = Vec::new();
         for argument in identity_arguments.into_iter().flatten() {
             if let Some(argument_identity) = trait_argument_identity(argument, &facade)? {
@@ -318,8 +364,7 @@ pub(crate) fn expand_with_context(input: TokenStream, context: &ExpansionContext
             implementation: #implementation,
         })
     };
-    let qualifiers =
-        quote!(#facade::__private::codegen_v4::invoke::MethodQualifiers::new(false, #asynchronous, false, false));
+    let qualifiers = quote!(#facade::__private::codegen_v4::invoke::MethodQualifiers::new(false, #asynchronous, false, false));
     let metadata = quote! {
         fn __qubit_bind_method_metadata() -> &'static #facade::__private::codegen_v4::invoke::MethodMetadata {
             static VALUE: ::std::sync::OnceLock<#facade::__private::codegen_v4::invoke::MethodMetadata> = ::std::sync::OnceLock::new();
@@ -408,14 +453,29 @@ pub(crate) fn expand_with_context(input: TokenStream, context: &ExpansionContext
         "Unit" => {
             quote!({ __call; #facade::__private::codegen_v4::invoke::InvocationOutput::unit() })
         }
-        "Shared" => quote!(#facade::__private::codegen_v4::invoke::InvocationOutput::shared(
-            __call,
-            #facade::__private::codegen_v4::invoke::BorrowOrigin::Receiver,
-        )),
-        "Mutable" => quote!(#facade::__private::codegen_v4::invoke::InvocationOutput::mutable(
-            __call,
-            #facade::__private::codegen_v4::invoke::BorrowOrigin::Receiver,
-        )),
+        "Shared" => {
+            let origins = return_borrow_origins
+                .as_ref()
+                .expect("shared return has inferred borrow origins")
+                .iter()
+                .map(|origin| borrow_origin_tokens(origin, &facade));
+            quote!(#facade::__private::codegen_v4::invoke::InvocationOutput::shared_with_origins(
+                __call,
+                &[#(#origins),*],
+            ))
+        }
+        "Mutable" => {
+            let origin = return_borrow_origins
+                .as_ref()
+                .expect("mutable return has inferred borrow origin")
+                .first()
+                .expect("mutable return origin is unique");
+            let origin = borrow_origin_tokens(origin, &facade);
+            quote!(#facade::__private::codegen_v4::invoke::InvocationOutput::mutable(
+                __call,
+                #origin,
+            ))
+        }
         "Future" => {
             let output_ty = match &signature.output {
                 syn::ReturnType::Default => syn::parse_quote!(()),
@@ -430,7 +490,12 @@ pub(crate) fn expand_with_context(input: TokenStream, context: &ExpansionContext
                 let output_bounds = opaque
                     .bounds
                     .iter()
-                    .filter(|bound| matches!(bound, syn::TypeParamBound::Trait(_) | syn::TypeParamBound::Lifetime(_)))
+                    .filter(|bound| {
+                        matches!(
+                            bound,
+                            syn::TypeParamBound::Trait(_) | syn::TypeParamBound::Lifetime(_)
+                        )
+                    })
                     .collect::<Vec<_>>();
                 let output_type_check = if output_bounds.is_empty() {
                     quote!(let __result = __call.await;)
@@ -510,6 +575,10 @@ pub(crate) fn expand_with_context(input: TokenStream, context: &ExpansionContext
     } else {
         quote!(#facade::__private::codegen_v4::invoke::InvocationAdapters::builder().local(&__QUBIT_BIND_METHOD_ADAPTER).catching_local(&__QUBIT_BIND_METHOD_ADAPTER).build())
     };
+    let static_borrow_origin_guard = return_borrow_origins
+        .as_ref()
+        .is_some_and(|origins| origins.contains(&BindingBorrowOrigin::Static))
+        .then(|| quote!(const _: () = #facade::__private::codegen_v4::protocol::assert_static_borrow_origin_supported();));
     let binding = if is_generic {
         let specialization_argument_count = specialization_arguments.len();
         quote! {
@@ -533,6 +602,7 @@ pub(crate) fn expand_with_context(input: TokenStream, context: &ExpansionContext
         quote!(#facade::__private::codegen_v4::registration::bind_method::<#target>(__qubit_bind_method_metadata(), #adapters))
     };
     let shim = quote! {
+        #static_borrow_origin_guard
         #metadata
         fn #adapter_fn<'call>(#adapter_args) -> #facade::__private::codegen_v4::invoke::InvocationOutput<'call, #mode> {
             #typed_method
@@ -549,6 +619,154 @@ pub(crate) fn expand_with_context(input: TokenStream, context: &ExpansionContext
         #shim
         #binding
     }})
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+enum LifetimeKey {
+    Named(String),
+    Elided(usize),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+enum BindingBorrowOrigin {
+    Receiver,
+    Parameter(usize),
+    Static,
+}
+
+struct InputLifetimeCollector {
+    named: HashSet<String>,
+    elided: Vec<usize>,
+    next_elided: usize,
+}
+
+impl VisitMut for InputLifetimeCollector {
+    fn visit_lifetime_mut(&mut self, lifetime: &mut Lifetime) {
+        if lifetime.ident != "_" {
+            self.named.insert(lifetime.ident.to_string());
+        }
+    }
+
+    fn visit_type_reference_mut(&mut self, reference: &mut TypeReference) {
+        if reference
+            .lifetime
+            .as_ref()
+            .is_none_or(|lifetime| lifetime.ident == "_")
+        {
+            self.elided.push(self.next_elided);
+            self.next_elided += 1;
+        }
+        syn::visit_mut::visit_type_reference_mut(self, reference);
+    }
+
+    fn visit_type_fn_ptr_mut(&mut self, _: &mut TypeFnPtr) {}
+}
+
+/// Infers which function inputs can support a returned reference lifetime.
+///
+/// # Parameters
+///
+/// - `signature`: Function-pointer type used to validate the bound method.
+/// - `receiver`: Whether input zero is the reflected receiver.
+/// - `output`: Reference type returned by the method.
+///
+/// # Errors
+///
+/// Returns a diagnostic when an elided output lifetime is ambiguous or a
+/// mutable output lifetime maps to more than one invocation input.
+fn borrow_origins(
+    signature: &TypeFnPtr,
+    receiver: bool,
+    output: &Type,
+) -> Result<Vec<BindingBorrowOrigin>> {
+    let Type::Reference(output_reference) = output else {
+        return Ok(Vec::new());
+    };
+    let output_is_static = output_reference
+        .lifetime
+        .as_ref()
+        .is_some_and(|lifetime| lifetime.ident == "static");
+
+    let mut next_elided = 0;
+    let mut input_sources = Vec::new();
+    let mut input_lifetimes = HashSet::new();
+    for (index, input) in signature.inputs.iter().enumerate() {
+        let mut ty = input.ty.clone();
+        let mut collector = InputLifetimeCollector {
+            named: HashSet::new(),
+            elided: Vec::new(),
+            next_elided,
+        };
+        collector.visit_type_mut(&mut ty);
+        next_elided = collector.next_elided;
+        let mut lifetimes = collector
+            .named
+            .into_iter()
+            .map(LifetimeKey::Named)
+            .collect::<HashSet<_>>();
+        lifetimes.extend(collector.elided.into_iter().map(LifetimeKey::Elided));
+        input_lifetimes.extend(lifetimes.iter().cloned());
+        let origin = if receiver && index == 0 {
+            BindingBorrowOrigin::Receiver
+        } else {
+            BindingBorrowOrigin::Parameter(index - usize::from(receiver))
+        };
+        input_sources.push((origin, lifetimes));
+    }
+
+    let output_lifetime = if let Some(lifetime) = output_reference
+        .lifetime
+        .as_ref()
+        .filter(|lifetime| lifetime.ident != "_")
+    {
+        Some(LifetimeKey::Named(lifetime.ident.to_string()))
+    } else {
+        match input_lifetimes.len() {
+            0 => None,
+            1 => input_lifetimes.into_iter().next(),
+            _ => {
+                return Err(syn::Error::new_spanned(
+                    output,
+                    "cannot infer the source of an elided return lifetime; specify its input lifetime",
+                ));
+            }
+        }
+    };
+
+    let Some(output_lifetime) = output_lifetime else {
+        return Ok(vec![BindingBorrowOrigin::Static]);
+    };
+    let mut origins = Vec::new();
+    for (origin, lifetimes) in input_sources {
+        if lifetimes.contains(&output_lifetime) && !origins.contains(&origin) {
+            origins.push(origin);
+        }
+    }
+    if output_is_static || origins.is_empty() {
+        origins.push(BindingBorrowOrigin::Static);
+    }
+    if is_mut_reference(output) && origins.len() != 1 {
+        return Err(syn::Error::new_spanned(
+            output,
+            "cannot infer a unique borrow origin for this mutable return; its lifetime matches multiple inputs",
+        ));
+    }
+    Ok(origins)
+}
+
+/// Converts an inferred borrow origin to its generated runtime path.
+fn borrow_origin_tokens(origin: &BindingBorrowOrigin, facade: &TokenStream) -> TokenStream {
+    match origin {
+        BindingBorrowOrigin::Receiver => {
+            quote!(#facade::__private::codegen_v4::invoke::BorrowOrigin::Receiver)
+        }
+        BindingBorrowOrigin::Parameter(index) => {
+            quote!(#facade::__private::codegen_v4::invoke::BorrowOrigin::Parameter(#index))
+        }
+        BindingBorrowOrigin::Static => {
+            quote!(#facade::__private::codegen_v4::invoke::BorrowOrigin::Static)
+        }
+    }
 }
 
 /// Formats a source trait path using its original path segments.
@@ -598,7 +816,10 @@ fn trait_definition_provider_path(path: &syn::Path) -> syn::Path {
 /// # Errors
 ///
 /// Returns an error when a const argument cannot be converted.
-fn trait_argument_identity(argument: &syn::GenericArgument, facade: &TokenStream) -> Result<Option<TokenStream>> {
+fn trait_argument_identity(
+    argument: &syn::GenericArgument,
+    facade: &TokenStream,
+) -> Result<Option<TokenStream>> {
     let identity = quote!(#facade::__private::codegen_v4::traits::ArgumentIdentity);
     let token = match argument {
         syn::GenericArgument::Type(ty) => quote!(#identity::type_argument::<#ty>()),
@@ -607,7 +828,11 @@ fn trait_argument_identity(argument: &syn::GenericArgument, facade: &TokenStream
         syn::GenericArgument::Lifetime(_) => return Ok(None),
         syn::GenericArgument::Const(expression) => {
             let expression = expression.to_token_stream();
-            let value = super::expression_codegen::const_expression(&expression, &GenericEnvironment::new(), facade);
+            let value = super::expression_codegen::const_expression(
+                &expression,
+                &GenericEnvironment::new(),
+                facade,
+            );
             quote!(#identity::const_argument(
                 #value.expect("supported const trait arguments are available")
             ))
@@ -649,7 +874,10 @@ pub(crate) fn expand_registered(input: TokenStream) -> Result<TokenStream> {
 /// # Errors
 ///
 /// Returns a syntax diagnostic when the method path cannot be registered.
-pub(crate) fn expand_registered_with_context(input: TokenStream, context: &ExpansionContext) -> Result<TokenStream> {
+pub(crate) fn expand_registered_with_context(
+    input: TokenStream,
+    context: &ExpansionContext,
+) -> Result<TokenStream> {
     let binding_input: BindingInput = parse2(input.clone())?;
     let target_type = binding_target_type(&binding_input.method)?;
     let binding = expand_with_context(input.clone(), context)?;
@@ -733,15 +961,21 @@ fn registered_provider_ident(input: &TokenStream, span: proc_macro2::Span) -> pr
 /// # Errors
 ///
 /// Returns a diagnostic for unsupported argument kinds or const expressions.
-fn specialization_argument(argument: &syn::GenericArgument, facade: &TokenStream) -> Result<TokenStream> {
+fn specialization_argument(
+    argument: &syn::GenericArgument,
+    facade: &TokenStream,
+) -> Result<TokenStream> {
     let path = quote!(#facade::__private::codegen_v4::invoke::MethodSpecializationArgument);
     let token = match argument {
         syn::GenericArgument::Type(ty) => quote!(#path::type_argument::<#ty>()),
         syn::GenericArgument::Lifetime(lifetime) => {
-            let lifetime = syn::LitStr::new(&lifetime.to_token_stream().to_string(), lifetime.span());
+            let lifetime =
+                syn::LitStr::new(&lifetime.to_token_stream().to_string(), lifetime.span());
             quote!(#path::lifetime(#lifetime))
         }
-        syn::GenericArgument::Const(expression) => const_specialization_argument(expression, &path)?,
+        syn::GenericArgument::Const(expression) => {
+            const_specialization_argument(expression, &path)?
+        }
         other => {
             return Err(syn::Error::new_spanned(
                 other,
@@ -784,7 +1018,10 @@ fn const_specialization_argument(expression: &Expr, path: &TokenStream) -> Resul
     let token = match literal {
         Lit::Bool(value) => {
             if negative {
-                return Err(syn::Error::new_spanned(expression, "boolean const cannot be negative"));
+                return Err(syn::Error::new_spanned(
+                    expression,
+                    "boolean const cannot be negative",
+                ));
             }
             let value = value.value;
             quote!(#path::const_bool(#value))
@@ -809,7 +1046,9 @@ fn const_specialization_argument(expression: &Expr, path: &TokenStream) -> Resul
                 let magnitude = magnitude_digits.parse::<u128>().map_err(|error| {
                     syn::Error::new_spanned(
                         expression,
-                        format!("integer const specialization `{raw_digits}` is out of range: {error}"),
+                        format!(
+                            "integer const specialization `{raw_digits}` is out of range: {error}"
+                        ),
                     )
                 })?;
                 quote!(#path::const_integer_literal(#negative, #magnitude))
@@ -855,8 +1094,16 @@ fn const_specialization_argument(expression: &Expr, path: &TokenStream) -> Resul
 fn receiver_target(ty: &Type) -> Option<&Type> {
     match ty {
         Type::Reference(reference) => Some(&reference.elem),
-        Type::Path(path) if path.path.segments.last().is_some_and(|segment| segment.ident == "Pin") => {
-            let syn::PathArguments::AngleBracketed(arguments) = &path.path.segments.last()?.arguments else {
+        Type::Path(path)
+            if path
+                .path
+                .segments
+                .last()
+                .is_some_and(|segment| segment.ident == "Pin") =>
+        {
+            let syn::PathArguments::AngleBracketed(arguments) =
+                &path.path.segments.last()?.arguments
+            else {
                 return None;
             };
             match arguments.args.first()? {
@@ -962,5 +1209,29 @@ fn binding(ty: &Type, index: usize, _facade: &TokenStream) -> TokenStream {
                 .into_owned::<#ty>()
                 .unwrap_or_else(|_| ::core::unreachable!("validated invocation checked argument type and mode"));
         },
+    }
+}
+
+#[cfg(test)]
+mod borrow_origin_tests {
+    use super::BindingBorrowOrigin;
+    use super::borrow_origins;
+    use syn::ReturnType;
+    use syn::TypeFnPtr;
+
+    #[test]
+    fn explicit_static_output_includes_matching_input_and_static_origins() {
+        let signature: TypeFnPtr = syn::parse_quote!(fn((&'static str,)) -> &'static str);
+        let ReturnType::Type(_, output) = &signature.output else {
+            panic!("the function pointer has an explicit output type");
+        };
+
+        let origins = borrow_origins(&signature, false, output)
+            .expect("the explicit static output has representable borrow origins");
+
+        assert_eq!(
+            origins,
+            [BindingBorrowOrigin::Parameter(0), BindingBorrowOrigin::Static],
+        );
     }
 }
