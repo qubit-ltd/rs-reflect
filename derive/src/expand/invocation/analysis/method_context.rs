@@ -56,10 +56,7 @@ impl<'a> MethodContext<'a> {
     /// Returns a context for checking a trait default method.
     #[must_use]
     #[inline]
-    pub(crate) fn trait_default(
-        target: &'a TokenStream,
-        has_unproven_associated_type: bool,
-    ) -> Self {
+    pub(crate) fn trait_default(target: &'a TokenStream, has_unproven_associated_type: bool) -> Self {
         Self {
             target,
             extension_receiver: None,

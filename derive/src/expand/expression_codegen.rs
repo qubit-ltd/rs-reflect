@@ -83,11 +83,7 @@ fn function_pointer_abi(abi: Option<&str>, span: Span) -> TokenStream {
 ///
 /// Returns tokens constructing the runtime generic definition descriptor.
 #[must_use]
-pub(crate) fn generic_definition(
-    generics: &GenericsIr,
-    span: Span,
-    facade: &TokenStream,
-) -> TokenStream {
+pub(crate) fn generic_definition(generics: &GenericsIr, span: Span, facade: &TokenStream) -> TokenStream {
     let environment = GenericEnvironment::from_generics(generics);
     let parameters = generics.params.iter().enumerate().map(|(index, parameter)| {
         let name = LitStr::new(&parameter.name, parameter.span);
@@ -212,11 +208,7 @@ pub(crate) fn generic_definition(
 /// - `definition`: Runtime generic definition supplying parameter metadata.
 /// - `facade`: Runtime facade path used by generated expressions.
 #[must_use]
-pub(crate) fn generic_arguments(
-    generics: &GenericsIr,
-    definition: &Ident,
-    facade: &TokenStream,
-) -> TokenStream {
+pub(crate) fn generic_arguments(generics: &GenericsIr, definition: &Ident, facade: &TokenStream) -> TokenStream {
     let arguments = generics.params.iter().enumerate().filter_map(|(index, parameter)| {
         let name = crate::internal::source_ident(&parameter.name, parameter.span);
         match parameter.kind {
@@ -241,9 +233,7 @@ pub(crate) fn generic_arguments(
             )),
         }
     });
-    quote!(::std::boxed::Box::leak(
-        ::std::vec![#(#arguments),*].into_boxed_slice()
-    ))
+    quote!(::std::boxed::Box::leak(::std::vec![#(#arguments),*].into_boxed_slice()))
 }
 
 /// Converts generic bounds into structural predicates over one type parameter.
@@ -309,9 +299,7 @@ fn generic_bounds(
 /// - `values`: Generated expressions to collect into the leaked slice.
 fn leak_slice(values: impl IntoIterator<Item = TokenStream>) -> TokenStream {
     let values = values.into_iter().collect::<Vec<_>>();
-    quote!(::std::boxed::Box::leak(
-        ::std::vec![#(#values),*].into_boxed_slice()
-    ))
+    quote!(::std::boxed::Box::leak(::std::vec![#(#values),*].into_boxed_slice()))
 }
 
 /// Emits a static slice of typed runtime expression references.
@@ -320,10 +308,7 @@ fn leak_slice(values: impl IntoIterator<Item = TokenStream>) -> TokenStream {
 ///
 /// - `values`: Generated expression values to store in the slice.
 /// - `facade`: Runtime facade path naming the expression data type.
-fn leak_expression_slice(
-    values: impl IntoIterator<Item = TokenStream>,
-    facade: &TokenStream,
-) -> TokenStream {
+fn leak_expression_slice(values: impl IntoIterator<Item = TokenStream>, facade: &TokenStream) -> TokenStream {
     let values = values.into_iter().map(|value| {
         quote!({
             let value: &'static #facade::__private::codegen_v4::expression::ExpressionData = #value;
@@ -348,10 +333,7 @@ fn leaked_expression(expression: TokenStream) -> TokenStream {
 ///
 /// - `modifier`: Parsed `?Trait` modifier state.
 /// - `facade`: Runtime facade path used in the generated expression.
-fn trait_bound_modifier(
-    modifier: crate::ir::TraitBoundModifierIr,
-    facade: &TokenStream,
-) -> TokenStream {
+fn trait_bound_modifier(modifier: crate::ir::TraitBoundModifierIr, facade: &TokenStream) -> TokenStream {
     match modifier {
         crate::ir::TraitBoundModifierIr::None => {
             quote!(#facade::__private::codegen_v4::expression::TraitBoundModifier::None)
@@ -429,15 +411,11 @@ pub(super) fn lifetime_expression(lifetime: &str, span: Span, facade: &TokenStre
 ///
 /// Returns tokens representing the type expression in runtime metadata.
 #[must_use]
-pub(crate) fn type_expression(
-    ty: &TypeIr,
-    environment: &GenericEnvironment,
-    facade: &TokenStream,
-) -> TokenStream {
+pub(crate) fn type_expression(ty: &TypeIr, environment: &GenericEnvironment, facade: &TokenStream) -> TokenStream {
     match &ty.kind {
-        TypeKindIr::Never => leaked_expression(
-            quote!(#facade::__private::codegen_v4::expression::ExpressionData::Never),
-        ),
+        TypeKindIr::Never => {
+            leaked_expression(quote!(#facade::__private::codegen_v4::expression::ExpressionData::Never))
+        }
         TypeKindIr::Path(path) => path_expression(path, ty, environment, facade),
         TypeKindIr::Reference {
             lifetime,
@@ -468,15 +446,11 @@ pub(crate) fn type_expression(
                 .iter()
                 .map(|element| type_expression(element, environment, facade));
             let elements = leak_expression_slice(elements, facade);
-            leaked_expression(
-                quote!(#facade::__private::codegen_v4::expression::ExpressionData::Tuple(#elements)),
-            )
+            leaked_expression(quote!(#facade::__private::codegen_v4::expression::ExpressionData::Tuple(#elements)))
         }
         TypeKindIr::Slice(element) => {
             let element = type_expression(element, environment, facade);
-            leaked_expression(
-                quote!(#facade::__private::codegen_v4::expression::ExpressionData::Slice(#element)),
-            )
+            leaked_expression(quote!(#facade::__private::codegen_v4::expression::ExpressionData::Slice(#element)))
         }
         TypeKindIr::Array { element, length } => {
             let element = type_expression(element, environment, facade);
@@ -503,9 +477,7 @@ pub(crate) fn type_expression(
             abi,
             is_variadic,
         } => {
-            let parameters = inputs
-                .iter()
-                .map(|value| type_expression(value, environment, facade));
+            let parameters = inputs.iter().map(|value| type_expression(value, environment, facade));
             let parameters = leak_expression_slice(parameters, facade);
             let higher_ranked_lifetimes = lifetimes
                 .iter()
@@ -527,11 +499,8 @@ pub(crate) fn type_expression(
         }
         TypeKindIr::TraitObject { bounds, .. } => {
             let traits = bounds.iter().filter_map(|bound| match bound {
-                GenericBoundIr::Trait {
-                    path, lifetimes, ..
-                } => {
-                    let trait_data =
-                        trait_expression_data(path, lifetimes, environment, facade, ty.span);
+                GenericBoundIr::Trait { path, lifetimes, .. } => {
+                    let trait_data = trait_expression_data(path, lifetimes, environment, facade, ty.span);
                     Some(quote!(*#trait_data))
                 }
                 _ => None,
@@ -540,31 +509,22 @@ pub(crate) fn type_expression(
             let lifetime = bounds
                 .iter()
                 .find_map(|bound| match bound {
-                    GenericBoundIr::Lifetime(value) => {
-                        Some(lifetime_expression(value, ty.span, facade))
-                    }
+                    GenericBoundIr::Lifetime(value) => Some(lifetime_expression(value, ty.span, facade)),
                     _ => None,
                 })
                 .map(|value| quote!(::core::option::Option::Some(#value)))
                 .unwrap_or_else(|| quote!(::core::option::Option::None));
-            let data = leaked_expression(
-                quote!(#facade::__private::codegen_v4::expression::TraitObjectData::new(
-                    #traits, #lifetime,
-                )),
-            );
-            leaked_expression(
-                quote!(#facade::__private::codegen_v4::expression::ExpressionData::TraitObject(#data)),
-            )
+            let data = leaked_expression(quote!(#facade::__private::codegen_v4::expression::TraitObjectData::new(
+                #traits, #lifetime,
+            )));
+            leaked_expression(quote!(#facade::__private::codegen_v4::expression::ExpressionData::TraitObject(#data)))
         }
         TypeKindIr::ImplTrait { bounds } => {
             let bounds = bound_predicates(bounds, environment, facade, ty.span);
             let bounds = leak_slice(bounds);
-            let data = leaked_expression(
-                quote!(#facade::__private::codegen_v4::expression::OpaqueTypeData::new(#bounds)),
-            );
-            leaked_expression(
-                quote!(#facade::__private::codegen_v4::expression::ExpressionData::Opaque(#data)),
-            )
+            let data =
+                leaked_expression(quote!(#facade::__private::codegen_v4::expression::OpaqueTypeData::new(#bounds)));
+            leaked_expression(quote!(#facade::__private::codegen_v4::expression::ExpressionData::Opaque(#data)))
         }
         _ => {
             let source = LitStr::new(&ty.source, ty.span);
@@ -601,11 +561,8 @@ fn path_expression(
     environment: &GenericEnvironment,
     facade: &TokenStream,
 ) -> TokenStream {
-    if path.qualified_self.is_none() && path.segments.len() == 1 && path.segments[0].name == "Self"
-    {
-        return leaked_expression(
-            quote!(#facade::__private::codegen_v4::expression::ExpressionData::SelfType),
-        );
+    if path.qualified_self.is_none() && path.segments.len() == 1 && path.segments[0].name == "Self" {
+        return leaked_expression(quote!(#facade::__private::codegen_v4::expression::ExpressionData::SelfType));
     }
     if path.qualified_self.is_none()
         && path.segments.len() == 1
@@ -621,9 +578,7 @@ fn path_expression(
         let owner = &path.segments[0].name;
         if owner == "Self" || environment.is_type_parameter(owner) {
             let self_type = if owner == "Self" {
-                leaked_expression(
-                    quote!(#facade::__private::codegen_v4::expression::ExpressionData::SelfType),
-                )
+                leaked_expression(quote!(#facade::__private::codegen_v4::expression::ExpressionData::SelfType))
             } else {
                 let owner = LitStr::new(owner, ty.span);
                 leaked_expression(
@@ -669,9 +624,7 @@ fn path_expression(
                 .segments
                 .iter()
                 .take(qualified.position)
-                .flat_map(|segment| {
-                    path_arguments(&segment.arguments, environment, facade, ty.span)
-                });
+                .flat_map(|segment| path_arguments(&segment.arguments, environment, facade, ty.span));
             let arguments = leak_slice(arguments);
             quote!(::core::option::Option::Some(::std::boxed::Box::leak(::std::boxed::Box::new(
                 #facade::__private::codegen_v4::expression::TraitExpressionData::new(#trait_name, #arguments, &[])
@@ -809,9 +762,8 @@ fn bound_predicates(
             } => {
                 let path = trait_expression_data(path, lifetimes, environment, facade, span);
                 let modifier = trait_bound_modifier(*modifier, facade);
-                let self_type = leaked_expression(
-                    quote!(#facade::__private::codegen_v4::expression::ExpressionData::SelfType),
-                );
+                let self_type =
+                    leaked_expression(quote!(#facade::__private::codegen_v4::expression::ExpressionData::SelfType));
                 Some(
                     quote!(#facade::__private::codegen_v4::expression::PredicateData::TraitBound {
                         ty: #self_type,
@@ -821,9 +773,8 @@ fn bound_predicates(
             }
             GenericBoundIr::Lifetime(value) => {
                 let value = lifetime_expression(value, span, facade);
-                let self_type = leaked_expression(
-                    quote!(#facade::__private::codegen_v4::expression::ExpressionData::SelfType),
-                );
+                let self_type =
+                    leaked_expression(quote!(#facade::__private::codegen_v4::expression::ExpressionData::SelfType));
                 Some(
                     quote!(#facade::__private::codegen_v4::expression::PredicateData::TypeOutlives {
                         ty: #self_type,
@@ -849,11 +800,7 @@ fn bound_predicates(
 /// Returns structural tokens for supported expressions or a compile error for
 /// unsupported syntax.
 #[must_use]
-fn const_expression_value(
-    value: &TokenStream,
-    environment: &GenericEnvironment,
-    facade: &TokenStream,
-) -> TokenStream {
+fn const_expression_value(value: &TokenStream, environment: &GenericEnvironment, facade: &TokenStream) -> TokenStream {
     let source = value.to_string();
     if let Ok(identifier) = parse2::<Ident>(value.clone()) {
         let name = LitStr::new(&identifier.to_string(), identifier.span());
@@ -896,10 +843,7 @@ fn const_expression_value(
             .iter()
             .map(|segment| LitStr::new(&segment.ident.to_string(), segment.ident.span()));
         let path = LitStr::new(
-            &segments
-                .map(|segment| segment.value())
-                .collect::<Vec<_>>()
-                .join("::"),
+            &segments.map(|segment| segment.value()).collect::<Vec<_>>().join("::"),
             Span::call_site(),
         );
         return quote!(#facade::__private::codegen_v4::expression::ConstExpression::Path(#path));
@@ -948,16 +892,14 @@ pub(super) fn const_expression(
                 .unwrap_or_else(|| unsupported_const_default(value.to_token_stream())),
             _ => unsupported_const_default(value),
         },
-        Expr::Unary(expression) if matches!(expression.op, UnOp::Neg(_)) => {
-            match expression.expr.as_ref() {
-                Expr::Lit(expression) => match &expression.lit {
-                    Lit::Int(value) => integer_const_expression(value, true, facade)
-                        .unwrap_or_else(|| unsupported_const_default(value.to_token_stream())),
-                    _ => unsupported_const_default(value),
-                },
+        Expr::Unary(expression) if matches!(expression.op, UnOp::Neg(_)) => match expression.expr.as_ref() {
+            Expr::Lit(expression) => match &expression.lit {
+                Lit::Int(value) => integer_const_expression(value, true, facade)
+                    .unwrap_or_else(|| unsupported_const_default(value.to_token_stream())),
                 _ => unsupported_const_default(value),
-            }
-        }
+            },
+            _ => unsupported_const_default(value),
+        },
         Expr::Path(path) if path.path.segments.len() == 1 => {
             let identifier = path.path.segments[0].ident.to_string();
             let name = LitStr::new(&identifier, path.path.segments[0].ident.span());
@@ -974,10 +916,7 @@ pub(super) fn const_expression(
                 .iter()
                 .map(|segment| LitStr::new(&segment.ident.to_string(), segment.ident.span()));
             let path = LitStr::new(
-                &segments
-                    .map(|segment| segment.value())
-                    .collect::<Vec<_>>()
-                    .join("::"),
+                &segments.map(|segment| segment.value()).collect::<Vec<_>>().join("::"),
                 Span::call_site(),
             );
             quote!(::core::option::Option::Some(#facade::__private::codegen_v4::expression::ConstExpression::Path(#path)))
@@ -1000,20 +939,12 @@ pub(super) fn const_expression(
 /// Returns signed or unsigned structural tokens when the value fits, or `None`
 /// when parsing overflows.
 #[must_use]
-fn integer_const_expression(
-    value: &LitInt,
-    negative: bool,
-    facade: &TokenStream,
-) -> Option<TokenStream> {
+fn integer_const_expression(value: &LitInt, negative: bool, facade: &TokenStream) -> Option<TokenStream> {
     let suffix = value.suffix();
     let signed = negative || matches!(suffix, "i8" | "i16" | "i32" | "i64" | "i128" | "isize");
     if signed {
         let magnitude = value.base10_parse::<i128>().ok()?;
-        let value = if negative {
-            magnitude.checked_neg()?
-        } else {
-            magnitude
-        };
+        let value = if negative { magnitude.checked_neg()? } else { magnitude };
         Some(
             quote!(::core::option::Option::Some(#facade::__private::codegen_v4::expression::ConstExpression::SignedInteger(#value))),
         )
@@ -1089,8 +1020,7 @@ mod tests {
     fn test_type_expression_emits_codegen_v4_for_unreflected_type() {
         let ty = parse_str::<Type>("Unreflected<'a, T, 3>").expect("test type must parse");
         let environment = GenericEnvironment::new().with_type_parameter("T");
-        let generated =
-            type_expression(&convert_type(&ty), &environment, &quote!(qubit_reflect)).to_string();
+        let generated = type_expression(&convert_type(&ty), &environment, &quote!(qubit_reflect)).to_string();
 
         assert!(
             generated.contains("codegen_v4"),
@@ -1135,14 +1065,8 @@ mod tests {
             rendered.contains("ExpressionData :: Named"),
             "paths should emit a named expression node"
         );
-        assert!(
-            rendered.contains("u8"),
-            "generated expression should contain u8"
-        );
-        assert!(
-            rendered.contains("u16"),
-            "generated expression should contain u16"
-        );
+        assert!(rendered.contains("u8"), "generated expression should contain u8");
+        assert!(rendered.contains("u16"), "generated expression should contain u16");
     }
 
     /// Verifies const parameters passed as type-shaped path arguments retain
@@ -1180,10 +1104,7 @@ mod tests {
             projection.contains("Trait"),
             "generated expression should contain Trait"
         );
-        assert!(
-            projection.contains("u8"),
-            "generated expression should contain u8"
-        );
+        assert!(projection.contains("u8"), "generated expression should contain u8");
         assert!(
             constraint.contains("AssociatedTypeBound"),
             "generated expression should contain AssociatedTypeBound"
@@ -1205,18 +1126,11 @@ mod tests {
     #[test]
     fn test_const_expression_uses_explicit_generic_environment() {
         let environment = GenericEnvironment::new().with_const_parameter("limit");
-        let parameter =
-            const_expression_value(&quote!(limit), &environment, &quote!(qubit_reflect));
-        let item = const_expression_value(
-            &quote!(limits::DEFAULT),
-            &environment,
-            &quote!(qubit_reflect),
-        );
+        let parameter = const_expression_value(&quote!(limit), &environment, &quote!(qubit_reflect));
+        let item = const_expression_value(&quote!(limits::DEFAULT), &environment, &quote!(qubit_reflect));
 
         assert!(
-            parameter
-                .to_string()
-                .contains("ConstExpression :: Parameter"),
+            parameter.to_string().contains("ConstExpression :: Parameter"),
             "generated expression should contain const parameter"
         );
         assert!(
@@ -1259,18 +1173,14 @@ mod tests {
             escaped.contains("Character"),
             "generated expression should contain Character"
         );
-        assert!(
-            escaped.contains("'\\n'"),
-            "generated expression should contain '\\n'"
-        );
+        assert!(escaped.contains("'\\n'"), "generated expression should contain '\\n'");
     }
 
     /// Verifies that symbolic defaults retain const-item path identity.
     #[test]
     fn test_const_default_preserves_const_item_path() {
         let value: TokenStream = quote!(DEFAULT_LIMIT);
-        let rendered = const_expression(&value, &GenericEnvironment::new(), &quote!(qubit_reflect))
-            .to_string();
+        let rendered = const_expression(&value, &GenericEnvironment::new(), &quote!(qubit_reflect)).to_string();
 
         assert!(
             rendered.contains("ConstExpression :: Path"),

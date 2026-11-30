@@ -59,18 +59,12 @@ pub(crate) fn dispatch(declaration: DeclarationIr) -> Result<TokenStream> {
 /// - `declaration`: Parsed declaration to dispatch to its type, trait, or impl
 ///   backend.
 /// - `context`: Runtime expansion context resolved for this declaration.
-fn dispatch_with_context(
-    declaration: DeclarationIr,
-    context: &ExpansionContext,
-) -> Result<TokenStream> {
+fn dispatch_with_context(declaration: DeclarationIr, context: &ExpansionContext) -> Result<TokenStream> {
     let expanded = match declaration {
         DeclarationIr::Type(declaration) => match declaration.kind {
             TypeDeclarationKindIr::Struct => super::structs::expand(declaration, context),
             TypeDeclarationKindIr::Enum => super::enums::expand(declaration, context),
-            TypeDeclarationKindIr::Union => Err(syn::Error::new(
-                declaration.span,
-                "cannot expand Reflect for union",
-            )),
+            TypeDeclarationKindIr::Union => Err(syn::Error::new(declaration.span, "cannot expand Reflect for union")),
         },
         DeclarationIr::Trait(declaration) => Ok(super::traits::expand(declaration, context)),
         DeclarationIr::Impl(declaration) => Ok(super::impls::expand_impl(declaration, context)),
@@ -107,10 +101,7 @@ mod tests {
         .expect("concrete method binding should expand");
         let source = tokens.to_string();
 
-        assert!(
-            source.contains("codegen_v4"),
-            "expected v4 path in {source}"
-        );
+        assert!(source.contains("codegen_v4"), "expected v4 path in {source}");
         assert!(
             source.contains("submit_method_catalog_provider"),
             "expected linked method catalog provider in {source}",
@@ -127,10 +118,8 @@ mod tests {
 
         use crate::ir::MacroKind;
 
-        let context = ExpansionContext::from_found_crate(Some(FoundCrate::Name(
-            "renamed_reflect".to_owned(),
-        )))
-        .expect("renamed runtime dependency should resolve");
+        let context = ExpansionContext::from_found_crate(Some(FoundCrate::Name("renamed_reflect".to_owned())))
+            .expect("renamed runtime dependency should resolve");
         let declarations = [
             (
                 MacroKind::Derive,
@@ -150,8 +139,8 @@ mod tests {
         for (kind, item) in declarations {
             let parsed = parse_and_validate_declaration(kind, TokenStream::new(), item)
                 .expect("fixture declaration should parse and validate");
-            let expanded = dispatch_with_context(parsed.declaration, &context)
-                .expect("fixture declaration should expand");
+            let expanded =
+                dispatch_with_context(parsed.declaration, &context).expect("fixture declaration should expand");
             let source = expanded.to_string();
 
             assert!(
@@ -204,10 +193,7 @@ mod tests {
     /// Asserts emitted executable tokens use only the v4 protocol.
     fn assert_codegen_v4(tokens: &TokenStream) {
         let source = tokens.to_string();
-        assert!(
-            source.contains("codegen_v4"),
-            "expected v4 token path in:\n{source}"
-        );
+        assert!(source.contains("codegen_v4"), "expected v4 token path in:\n{source}");
         assert!(
             !source.contains(concat!("codegen", "_v3")),
             "found legacy v3 token path in:\n{source}"
@@ -261,10 +247,7 @@ mod tests {
             "diagnostic should include the expected detail: {error}",
         );
         assert!(
-            error
-                .into_compile_error()
-                .to_string()
-                .contains("compile_error"),
+            error.into_compile_error().to_string().contains("compile_error"),
             "diagnostic should convert to a compile_error token",
         );
     }
@@ -278,11 +261,7 @@ mod tests {
         ));
         declaration.generics.declaration = quote!(not_a_generic_list);
 
-        assert_diagnostic(
-            declaration,
-            "cannot expand Reflect for struct",
-            "invalid generics",
-        );
+        assert_diagnostic(declaration, "cannot expand Reflect for struct", "invalid generics");
     }
 
     #[test]
@@ -294,11 +273,7 @@ mod tests {
         ));
         declaration.generics.declaration = quote!(not_a_generic_list);
 
-        assert_diagnostic(
-            declaration,
-            "cannot expand Reflect for enum",
-            "invalid generics",
-        );
+        assert_diagnostic(declaration, "cannot expand Reflect for enum", "invalid generics");
     }
 
     #[test]
@@ -313,11 +288,7 @@ mod tests {
         ));
         declaration.generics.where_clause = quote!(where ());
 
-        assert_diagnostic(
-            declaration,
-            "cannot expand Reflect for struct",
-            "invalid where clause",
-        );
+        assert_diagnostic(declaration, "cannot expand Reflect for struct", "invalid where clause");
     }
 
     #[test]
@@ -332,11 +303,7 @@ mod tests {
         ));
         declaration.generics.where_clause = quote!(where ());
 
-        assert_diagnostic(
-            declaration,
-            "cannot expand Reflect for enum",
-            "invalid where clause",
-        );
+        assert_diagnostic(declaration, "cannot expand Reflect for enum", "invalid where clause");
     }
 
     #[test]
@@ -347,19 +314,14 @@ mod tests {
         declaration.kind = TypeDeclarationKindIr::Union;
 
         let context = ExpansionContext::for_tests();
-        let error = dispatch_with_context(DeclarationIr::Type(declaration), &context)
-            .expect_err("union must be rejected");
+        let error =
+            dispatch_with_context(DeclarationIr::Type(declaration), &context).expect_err("union must be rejected");
         assert!(
-            error
-                .to_string()
-                .contains("cannot expand Reflect for union"),
+            error.to_string().contains("cannot expand Reflect for union"),
             "union declarations should report the unsupported type",
         );
         assert!(
-            error
-                .into_compile_error()
-                .to_string()
-                .contains("compile_error"),
+            error.into_compile_error().to_string().contains("compile_error"),
             "diagnostic should convert to a compile_error token",
         );
     }
@@ -374,8 +336,8 @@ mod tests {
             }
         });
         let context = ExpansionContext::for_tests();
-        let tokens = dispatch_with_context(DeclarationIr::Trait(declaration), &context)
-            .expect("trait tokens should be emitted");
+        let tokens =
+            dispatch_with_context(DeclarationIr::Trait(declaration), &context).expect("trait tokens should be emitted");
         assert_codegen_v4(&tokens);
         assert!(
             tokens.to_string().contains("MethodMetadataSpec"),
@@ -383,9 +345,7 @@ mod tests {
         );
         assert!(
             tokens.to_string().contains("DEFAULT_METHODS")
-                && tokens
-                    .to_string()
-                    .contains("MethodImplementationSource :: Defaulted"),
+                && tokens.to_string().contains("MethodImplementationSource :: Defaulted"),
             "default methods should expose a typed target-bound invocation provider"
         );
         assert!(
@@ -425,8 +385,8 @@ mod tests {
         )
         .expect("the Reflect derive input should parse and validate");
         let context = ExpansionContext::for_tests();
-        let tokens = dispatch_with_context(parsed.declaration, &context)
-            .expect("the Reflect structural emitter should expand");
+        let tokens =
+            dispatch_with_context(parsed.declaration, &context).expect("the Reflect structural emitter should expand");
 
         assert_codegen_v4(&tokens);
         assert!(
@@ -443,8 +403,8 @@ mod tests {
             }
         });
         let context = ExpansionContext::for_tests();
-        let tokens = dispatch_with_context(DeclarationIr::Trait(declaration), &context)
-            .expect("trait tokens should be emitted");
+        let tokens =
+            dispatch_with_context(DeclarationIr::Trait(declaration), &context).expect("trait tokens should be emitted");
         assert_codegen_v4(&tokens);
         let source = tokens.to_string();
         assert!(
@@ -469,8 +429,8 @@ mod tests {
             }
         });
         let context = ExpansionContext::for_tests();
-        let tokens = dispatch_with_context(DeclarationIr::Impl(declaration), &context)
-            .expect("impl tokens should be emitted");
+        let tokens =
+            dispatch_with_context(DeclarationIr::Impl(declaration), &context).expect("impl tokens should be emitted");
         assert_codegen_v4(&tokens);
         let source = tokens.to_string();
         assert!(
@@ -492,8 +452,8 @@ mod tests {
             }
         });
         let context = ExpansionContext::for_tests();
-        let tokens = dispatch_with_context(DeclarationIr::Impl(declaration), &context)
-            .expect("impl tokens should be emitted");
+        let tokens =
+            dispatch_with_context(DeclarationIr::Impl(declaration), &context).expect("impl tokens should be emitted");
         assert_codegen_v4(&tokens);
         let source = tokens.to_string();
         assert!(
@@ -555,8 +515,8 @@ mod tests {
             "Pin<&mut ConcreteSelf> should be classified as pinned: {receiver:#?}"
         );
 
-        let tokens = dispatch_with_context(DeclarationIr::Impl(declaration), &context)
-            .expect("the concrete impl should expand");
+        let tokens =
+            dispatch_with_context(DeclarationIr::Impl(declaration), &context).expect("the concrete impl should expand");
         let source = tokens.to_string();
         assert!(
             source.contains("__QUBIT_REFLECT_INVOCATION_ADAPTER_6"),
@@ -620,13 +580,11 @@ mod tests {
             "trait impls should emit a typed trait application: {source}"
         );
         assert!(
-            source.contains("__qbr_trait_application_metadata")
-                && source.contains("as Service < u32 >"),
+            source.contains("__qbr_trait_application_metadata") && source.contains("as Service < u32 >"),
             "local reflected trait applications should query resolved generic metadata through the source trait path: {source}"
         );
         assert!(
-            source.contains("effective_methods")
-                && source.contains("MethodImplementationSource :: Overridden"),
+            source.contains("effective_methods") && source.contains("MethodImplementationSource :: Overridden"),
             "trait applications should retain overridden effective method metadata: {source}"
         );
     }

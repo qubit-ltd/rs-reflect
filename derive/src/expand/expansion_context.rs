@@ -135,17 +135,15 @@ mod tests {
 
     #[test]
     fn test_package_example_uses_library_path() {
-        let context = ExpansionContext::from_found_crate(Some(FoundCrate::Itself))
-            .expect("package runtime must resolve");
+        let context =
+            ExpansionContext::from_found_crate(Some(FoundCrate::Itself)).expect("package runtime must resolve");
         assert_eq!(context.facade().to_string(), ":: qubit_reflect");
     }
 
     #[test]
     fn test_renamed_dependency_becomes_an_absolute_path() {
-        let context = ExpansionContext::from_found_crate(Some(FoundCrate::Name(
-            "reflect_runtime".to_owned(),
-        )))
-        .expect("renamed dependency must resolve");
+        let context = ExpansionContext::from_found_crate(Some(FoundCrate::Name("reflect_runtime".to_owned())))
+            .expect("renamed dependency must resolve");
         assert_eq!(
             context.facade().to_string(),
             ":: reflect_runtime",
@@ -155,8 +153,7 @@ mod tests {
 
     #[test]
     fn test_missing_runtime_reports_actionable_error() {
-        let error =
-            ExpansionContext::from_found_crate(None).expect_err("missing runtime must fail");
+        let error = ExpansionContext::from_found_crate(None).expect_err("missing runtime must fail");
         assert!(
             error.to_string().contains("add it as a direct dependency"),
             "missing runtime diagnostics should explain how to add the dependency",

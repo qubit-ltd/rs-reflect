@@ -37,10 +37,7 @@ fn test_trait_carrier_projects_conditional_reflection_helpers() {
 
     assert!(carrier.contains("trait Service"), "{carrier}");
     assert!(carrier.contains("reflect_configure_member"), "{carrier}");
-    assert!(
-        carrier.contains("cfg (feature = \"extended\")"),
-        "{carrier}"
-    );
+    assert!(carrier.contains("cfg (feature = \"extended\")"), "{carrier}");
     assert!(carrier.contains("rename = \"read\""), "{carrier}");
     assert!(carrier.contains("__member_0"), "{carrier}");
 }
@@ -58,10 +55,7 @@ fn test_impl_carrier_preserves_method_tokens_for_reconstruction() {
     );
 
     assert!(carrier.contains("impl Service for Example"), "{carrier}");
-    assert!(
-        carrier.contains("fn read_value (& self) -> u32 { 7 }"),
-        "{carrier}"
-    );
+    assert!(carrier.contains("fn read_value (& self) -> u32 { 7 }"), "{carrier}");
     assert!(carrier.contains("reflect_configure_header"), "{carrier}");
 }
 
@@ -93,9 +87,7 @@ fn test_impl_carrier_rejects_non_impl_items() {
     .expect_err("reflect_impl only accepts impl blocks");
 
     assert!(
-        error
-            .to_string()
-            .contains("can only be applied to an impl block"),
+        error.to_string().contains("can only be applied to an impl block"),
         "non-impl input must report the attribute macro restriction",
     );
 }
@@ -112,9 +104,7 @@ fn test_carrier_rejects_derive_macro_kind() {
     .expect_err("derive macros do not use declaration carriers");
 
     assert!(
-        error
-            .to_string()
-            .contains("only supports trait and impl macros"),
+        error.to_string().contains("only supports trait and impl macros"),
         "derive macro kind must report unsupported carrier usage",
     );
 }

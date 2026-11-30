@@ -49,13 +49,11 @@ pub(crate) fn parse_type_generics(declaration: &TypeDeclarationIr) -> syn::Resul
             ),
         )
     };
-    let mut generics: syn::Generics = syn::parse2(declaration.generics.declaration.clone())
-        .map_err(|cause| error("generics", cause))?;
+    let mut generics: syn::Generics =
+        syn::parse2(declaration.generics.declaration.clone()).map_err(|cause| error("generics", cause))?;
     if !declaration.generics.where_clause.is_empty() {
-        generics.where_clause = Some(
-            syn::parse2(declaration.generics.where_clause.clone())
-                .map_err(|cause| error("where clause", cause))?,
-        );
+        generics.where_clause =
+            Some(syn::parse2(declaration.generics.where_clause.clone()).map_err(|cause| error("where clause", cause))?);
     }
     Ok(generics)
 }
@@ -79,8 +77,8 @@ pub(crate) fn field_cfg_attributes(
     variant_index: Option<usize>,
     field_index: usize,
 ) -> Vec<syn::Attribute> {
-    let input: syn::DeriveInput = syn::parse2(declaration.retained_tokens.clone())
-        .expect("the parser retains a valid type declaration");
+    let input: syn::DeriveInput =
+        syn::parse2(declaration.retained_tokens.clone()).expect("the parser retains a valid type declaration");
     let fields = match (&input.data, variant_index) {
         (syn::Data::Struct(data), None) => &data.fields,
         (syn::Data::Enum(data), Some(index)) => {
@@ -98,9 +96,7 @@ pub(crate) fn field_cfg_attributes(
             field
                 .attrs
                 .iter()
-                .filter(|attribute| {
-                    attribute.path().is_ident("cfg") || attribute.path().is_ident("cfg_attr")
-                })
+                .filter(|attribute| attribute.path().is_ident("cfg") || attribute.path().is_ident("cfg_attr"))
                 .cloned()
                 .collect()
         })
@@ -191,12 +187,9 @@ fn meta_presence_predicate(meta: &Meta) -> Option<TokenStream> {
 /// - `declaration`: Parsed enum declaration retaining source attributes.
 /// - `variant_index`: Source-order index of the variant.
 #[must_use]
-pub(crate) fn variant_cfg_attributes(
-    declaration: &TypeDeclarationIr,
-    variant_index: usize,
-) -> Vec<syn::Attribute> {
-    let input: syn::DeriveInput = syn::parse2(declaration.retained_tokens.clone())
-        .expect("the parser retains a valid type declaration");
+pub(crate) fn variant_cfg_attributes(declaration: &TypeDeclarationIr, variant_index: usize) -> Vec<syn::Attribute> {
+    let input: syn::DeriveInput =
+        syn::parse2(declaration.retained_tokens.clone()).expect("the parser retains a valid type declaration");
     let syn::Data::Enum(data) = input.data else {
         return Vec::new();
     };
@@ -207,9 +200,7 @@ pub(crate) fn variant_cfg_attributes(
             variant
                 .attrs
                 .iter()
-                .filter(|attribute| {
-                    attribute.path().is_ident("cfg") || attribute.path().is_ident("cfg_attr")
-                })
+                .filter(|attribute| attribute.path().is_ident("cfg") || attribute.path().is_ident("cfg_attr"))
                 .cloned()
                 .collect()
         })

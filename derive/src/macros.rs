@@ -105,8 +105,7 @@ fn expand_reflect_external_trait(
         let trait_name = syn::LitStr::new(&trait_name, path.span());
         let source = syn::LitStr::new(&source_path, path.span());
         let fingerprint = context.fingerprint(&source_path);
-        let marker_provider =
-            format_ident!("__qubit_reflect_external_trait_provider_{fingerprint:016x}");
+        let marker_provider = format_ident!("__qubit_reflect_external_trait_provider_{fingerprint:016x}");
         Ok(quote! {
             const _: () = #facade::__private::codegen_v4::protocol::assert_protocol_version(4);
 
@@ -312,11 +311,7 @@ fn reflect_enum(attribute: TokenStream, mut item: ItemEnum) -> TokenStream {
 /// - `item`: Source item after helper attributes are removed.
 /// - `reflected_item`: Original item tokens consumed by the reflection parser.
 /// - `args`: Reflection helper arguments for the parser.
-fn expand_type(
-    item: impl ToTokens,
-    reflected_item: TokenStream2,
-    args: TokenStream2,
-) -> TokenStream {
+fn expand_type(item: impl ToTokens, reflected_item: TokenStream2, args: TokenStream2) -> TokenStream {
     let item = item.to_token_stream();
     let generated = entry::process_macro(MacroKind::Derive, args.into(), reflected_item.into());
     let item: TokenStream2 = item;
@@ -353,11 +348,9 @@ mod tests {
     #[test]
     fn test_bind_method_emits_v4_protocol_handshake() {
         let context = ExpansionContext::for_tests();
-        let tokens = crate::expand::bind_method::expand_with_context(
-            quote!(Fixture::method as fn(&Fixture) -> u32),
-            &context,
-        )
-        .expect("method binding should expand");
+        let tokens =
+            crate::expand::bind_method::expand_with_context(quote!(Fixture::method as fn(&Fixture) -> u32), &context)
+                .expect("method binding should expand");
 
         assert_v4_protocol_handshake(tokens);
     }
@@ -377,9 +370,8 @@ mod tests {
     #[test]
     fn test_reflect_external_trait_emits_v4_protocol_handshake() {
         let context = ExpansionContext::for_tests();
-        let tokens =
-            expand_reflect_external_trait(quote!(pub ExternalDebug = ::std::fmt::Debug;), &context)
-                .expect("external trait marker should expand");
+        let tokens = expand_reflect_external_trait(quote!(pub ExternalDebug = ::std::fmt::Debug;), &context)
+            .expect("external trait marker should expand");
 
         assert_v4_protocol_handshake(tokens);
     }

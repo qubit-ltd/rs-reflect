@@ -40,11 +40,7 @@ use crate::ir::TypeKindIr;
 ///
 /// Returns token groups for methods, associated items, generic parameters and
 /// predicates.
-pub(super) fn build(
-    declaration: &TraitDeclarationIr,
-    trait_name: &LitStr,
-    facade: &TokenStream,
-) -> TraitMetadata {
+pub(super) fn build(declaration: &TraitDeclarationIr, trait_name: &LitStr, facade: &TokenStream) -> TraitMetadata {
     let trait_name_literal = trait_name;
     let environment = GenericEnvironment::from_generics(&declaration.generics);
     let methods: Vec<_> = declaration
@@ -210,9 +206,10 @@ pub(super) fn build(
         .map(|item| {
             let name = LitStr::new(&item.name.to_string(), item.span);
             let item_environment = environment.clone().with_generics(&item.generics);
-            let bounds = item.bounds.iter().filter_map(|bound| {
-                associated_type_bound(bound, &name, &item_environment, item.span, facade)
-            });
+            let bounds = item
+                .bounds
+                .iter()
+                .filter_map(|bound| associated_type_bound(bound, &name, &item_environment, item.span, facade));
             let bounds = leak_slice(bounds);
             let default = item
                 .value
@@ -297,28 +294,20 @@ fn is_static_concrete_type(ty: &crate::ir::TypeIr, environment: &GenericEnvironm
                 !environment.is_type_parameter(&segment.name)
                     && match &segment.arguments {
                         PathArgumentsIr::None => true,
-                        PathArgumentsIr::AngleBracketed(arguments) => {
-                            arguments.iter().all(|argument| match argument {
-                                PathArgumentIr::Lifetime(lifetime) => lifetime == "'static",
-                                PathArgumentIr::Type(ty) => {
-                                    is_static_concrete_type(ty, environment)
-                                }
-                                PathArgumentIr::Const(value) => {
-                                    !contains_generic_const(value, environment)
-                                }
-                                PathArgumentIr::AssociatedType { .. }
-                                | PathArgumentIr::AssociatedConst { .. }
-                                | PathArgumentIr::Constraint { .. }
-                                | PathArgumentIr::Other(_) => false,
-                            })
-                        }
+                        PathArgumentsIr::AngleBracketed(arguments) => arguments.iter().all(|argument| match argument {
+                            PathArgumentIr::Lifetime(lifetime) => lifetime == "'static",
+                            PathArgumentIr::Type(ty) => is_static_concrete_type(ty, environment),
+                            PathArgumentIr::Const(value) => !contains_generic_const(value, environment),
+                            PathArgumentIr::AssociatedType { .. }
+                            | PathArgumentIr::AssociatedConst { .. }
+                            | PathArgumentIr::Constraint { .. }
+                            | PathArgumentIr::Other(_) => false,
+                        }),
                         PathArgumentsIr::Parenthesized { inputs, output } => {
-                            inputs
-                                .iter()
-                                .all(|input| is_static_concrete_type(input, environment))
-                                && output.as_ref().is_none_or(|output| {
-                                    is_static_concrete_type(output, environment)
-                                })
+                            inputs.iter().all(|input| is_static_concrete_type(input, environment))
+                                && output
+                                    .as_ref()
+                                    .is_none_or(|output| is_static_concrete_type(output, environment))
                         }
                     }
             })
@@ -327,8 +316,7 @@ fn is_static_concrete_type(ty: &crate::ir::TypeIr, environment: &GenericEnvironm
             .iter()
             .all(|element| is_static_concrete_type(element, environment)),
         TypeKindIr::Array { element, length } => {
-            is_static_concrete_type(element, environment)
-                && !contains_generic_const(length, environment)
+            is_static_concrete_type(element, environment) && !contains_generic_const(length, environment)
         }
         TypeKindIr::Pointer { element, .. } => is_static_concrete_type(element, environment),
         TypeKindIr::Reference { .. }
@@ -351,12 +339,8 @@ fn is_static_concrete_type(ty: &crate::ir::TypeIr, environment: &GenericEnvironm
 /// - `environment`: Generic environment providing const parameter names.
 fn contains_generic_const(value: &TokenStream, environment: &GenericEnvironment) -> bool {
     value.clone().into_iter().any(|token| match token {
-        proc_macro2::TokenTree::Ident(identifier) => {
-            environment.is_const_parameter(&identifier.to_string())
-        }
-        proc_macro2::TokenTree::Group(group) => {
-            contains_generic_const(&group.stream(), environment)
-        }
+        proc_macro2::TokenTree::Ident(identifier) => environment.is_const_parameter(&identifier.to_string()),
+        proc_macro2::TokenTree::Group(group) => contains_generic_const(&group.stream(), environment),
         proc_macro2::TokenTree::Punct(_) | proc_macro2::TokenTree::Literal(_) => false,
     })
 }
@@ -368,9 +352,7 @@ fn contains_generic_const(value: &TokenStream, environment: &GenericEnvironment)
 /// - `values`: Generated metadata expressions to collect and leak.
 fn leak_slice(values: impl IntoIterator<Item = TokenStream>) -> TokenStream {
     let values = values.into_iter().collect::<Vec<_>>();
-    quote!(::std::boxed::Box::leak(
-        ::std::vec![#(#values),*].into_boxed_slice()
-    ))
+    quote!(::std::boxed::Box::leak(::std::vec![#(#values),*].into_boxed_slice()))
 }
 
 /// Converts one bound into runtime metadata for a named associated type.
@@ -407,12 +389,7 @@ fn associated_type_bound(
         } => {
             let path_name = LitStr::new(&path.source, path.span);
             let arguments = path.segments.iter().flat_map(|segment| {
-                crate::expand::expression_codegen::path_arguments(
-                    &segment.arguments,
-                    environment,
-                    facade,
-                    path.span,
-                )
+                crate::expand::expression_codegen::path_arguments(&segment.arguments, environment, facade, path.span)
             });
             let arguments = leak_slice(arguments);
             let lifetimes = lifetimes
@@ -472,10 +449,7 @@ mod tests {
         let environment = GenericEnvironment::new().with_const_parameter("r#const");
 
         assert!(contains_generic_const(&quote!(r#const), &environment));
-        assert!(contains_generic_const(
-            &quote!({ r#const + 1 }),
-            &environment
-        ));
+        assert!(contains_generic_const(&quote!({ r#const + 1 }), &environment));
         assert!(!contains_generic_const(&quote!(N), &environment));
     }
 
@@ -510,10 +484,7 @@ mod tests {
 
         assert!(tokens.contains("PredicateData :: TraitBound"), "{tokens}");
         assert!(tokens.contains("TraitExpressionData :: new"), "{tokens}");
-        assert!(
-            tokens.contains("ExpressionData :: AssociatedType"),
-            "{tokens}"
-        );
+        assert!(tokens.contains("ExpressionData :: AssociatedType"), "{tokens}");
         assert!(!tokens.contains("type_bound"), "{tokens}");
         assert!(!tokens.contains("PredicateDescriptor"), "{tokens}");
     }

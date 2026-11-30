@@ -62,10 +62,7 @@ fn method_metadata(
             VisibilityIr::Restricted(_) => {
                 quote!(#facade::__private::codegen_v4::invoke::MethodVisibility::Restricted)
             }
-            VisibilityIr::Crate
-            | VisibilityIr::Super
-            | VisibilityIr::SelfValue
-            | VisibilityIr::Inherited => {
+            VisibilityIr::Crate | VisibilityIr::Super | VisibilityIr::SelfValue | VisibilityIr::Inherited => {
                 quote!(#facade::__private::codegen_v4::invoke::MethodVisibility::Private)
             }
         }
@@ -98,11 +95,7 @@ fn method_metadata(
             } else {
                 let receiver_descriptor = quote!(#facade::__private::codegen_v4::invoke::ReceiverDescriptor::for_type::<#receiver_ty>(#receiver_kind));
                 if matches!(receiver_ir.kind, ReceiverKindIr::Typed) {
-                    let expression = super::traits::type_expression(
-                        &receiver_ir.ty,
-                        &method_environment,
-                        facade,
-                    );
+                    let expression = super::traits::type_expression(&receiver_ir.ty, &method_environment, facade);
                     quote!(::core::option::Option::Some(#receiver_descriptor.with_expression(#expression)))
                 } else {
                     quote!(::core::option::Option::Some(#receiver_descriptor))
@@ -244,28 +237,20 @@ fn is_static_concrete_type(ty: &crate::ir::TypeIr, environment: &GenericEnvironm
                 !environment.is_type_parameter(&segment.name)
                     && match &segment.arguments {
                         PathArgumentsIr::None => true,
-                        PathArgumentsIr::AngleBracketed(arguments) => {
-                            arguments.iter().all(|argument| match argument {
-                                PathArgumentIr::Lifetime(lifetime) => lifetime == "'static",
-                                PathArgumentIr::Type(ty) => {
-                                    is_static_concrete_type(ty, environment)
-                                }
-                                PathArgumentIr::Const(value) => {
-                                    !contains_generic_const(value, environment)
-                                }
-                                PathArgumentIr::AssociatedType { .. }
-                                | PathArgumentIr::AssociatedConst { .. }
-                                | PathArgumentIr::Constraint { .. }
-                                | PathArgumentIr::Other(_) => false,
-                            })
-                        }
+                        PathArgumentsIr::AngleBracketed(arguments) => arguments.iter().all(|argument| match argument {
+                            PathArgumentIr::Lifetime(lifetime) => lifetime == "'static",
+                            PathArgumentIr::Type(ty) => is_static_concrete_type(ty, environment),
+                            PathArgumentIr::Const(value) => !contains_generic_const(value, environment),
+                            PathArgumentIr::AssociatedType { .. }
+                            | PathArgumentIr::AssociatedConst { .. }
+                            | PathArgumentIr::Constraint { .. }
+                            | PathArgumentIr::Other(_) => false,
+                        }),
                         PathArgumentsIr::Parenthesized { inputs, output } => {
-                            inputs
-                                .iter()
-                                .all(|input| is_static_concrete_type(input, environment))
-                                && output.as_ref().is_none_or(|output| {
-                                    is_static_concrete_type(output, environment)
-                                })
+                            inputs.iter().all(|input| is_static_concrete_type(input, environment))
+                                && output
+                                    .as_ref()
+                                    .is_none_or(|output| is_static_concrete_type(output, environment))
                         }
                     }
             })
@@ -274,8 +259,7 @@ fn is_static_concrete_type(ty: &crate::ir::TypeIr, environment: &GenericEnvironm
             .iter()
             .all(|element| is_static_concrete_type(element, environment)),
         TypeKindIr::Array { element, length } => {
-            is_static_concrete_type(element, environment)
-                && !contains_generic_const(length, environment)
+            is_static_concrete_type(element, environment) && !contains_generic_const(length, environment)
         }
         TypeKindIr::Pointer { element, .. } => is_static_concrete_type(element, environment),
         TypeKindIr::Reference { .. }
@@ -319,10 +303,7 @@ fn contains_generic_const(tokens: &TokenStream, environment: &GenericEnvironment
 ///
 /// Returns the retained impl and generated registration metadata.
 #[must_use]
-pub(crate) fn expand_impl(
-    declaration: ImplDeclarationIr,
-    context: &ExpansionContext,
-) -> TokenStream {
+pub(crate) fn expand_impl(declaration: ImplDeclarationIr, context: &ExpansionContext) -> TokenStream {
     if declaration.reflected_trait.is_some()
         && let Some(method) = declaration
             .methods
@@ -380,8 +361,7 @@ fn expand_generic_impl_definition(
     let codegen = quote!(#facade::__private::codegen_v4);
     let environment = GenericEnvironment::from_generics(&declaration.generics);
     let target = super::traits::type_expression(&declaration.target_type, &environment, facade);
-    let generics =
-        super::traits::generic_definition(&declaration.generics, declaration.span, facade);
+    let generics = super::traits::generic_definition(&declaration.generics, declaration.span, facade);
     let target_source = syn::LitStr::new(&declaration.target_type.source, declaration.span);
     let namespace = if let Some(path) = &declaration.trait_path {
         let trait_name = if let Some(provider) = trait_definition_provider(declaration) {
@@ -441,9 +421,10 @@ fn expand_generic_impl_definition(
         .map(|item| {
             let name = syn::LitStr::new(&item.name.to_string(), item.span);
             let ty = super::traits::type_expression(&item.ty, &environment, facade);
-            let value = item.value.as_ref().map(|value| {
-                super::expression_codegen::const_expression(value, &environment, facade)
-            });
+            let value = item
+                .value
+                .as_ref()
+                .map(|value| super::expression_codegen::const_expression(value, &environment, facade));
             let value = value.unwrap_or_else(|| quote!(::core::option::Option::None));
             quote!(#codegen::traits::associated_const(
                 #name,
@@ -458,12 +439,7 @@ fn expand_generic_impl_definition(
         Some(path) => {
             let name = syn::LitStr::new(&path.source, path.span);
             let arguments = path.segments.iter().flat_map(|segment| {
-                super::expression_codegen::path_arguments(
-                    &segment.arguments,
-                    &environment,
-                    facade,
-                    path.span,
-                )
+                super::expression_codegen::path_arguments(&segment.arguments, &environment, facade, path.span)
             });
             let expression = quote!(::std::boxed::Box::leak(::std::boxed::Box::new(
                 #codegen::expression::TraitExpressionData::new(
@@ -586,10 +562,8 @@ fn expand_concrete_impl(
         location.column,
     );
     let marker = format_ident!("__QubitReflectImplDef_{fingerprint:016x}");
-    let target_expression =
-        super::traits::type_expression(&declaration.target_type, &environment, &facade);
-    let generic_definition =
-        super::traits::generic_definition(&declaration.generics, declaration.span, &facade);
+    let target_expression = super::traits::type_expression(&declaration.target_type, &environment, &facade);
+    let generic_definition = super::traits::generic_definition(&declaration.generics, declaration.span, &facade);
     let implementation_name = syn::LitStr::new(&declaration.target_type.source, declaration.span);
     let namespace = match &declaration.trait_path {
         Some(path) => {
@@ -650,9 +624,10 @@ fn expand_concrete_impl(
         .map(|item| {
             let name = syn::LitStr::new(&item.name.to_string(), item.span);
             let ty = super::traits::type_expression(&item.ty, &environment, &facade);
-            let value = item.value.as_ref().map(|value| {
-                super::expression_codegen::const_expression(value, &environment, &facade)
-            });
+            let value = item
+                .value
+                .as_ref()
+                .map(|value| super::expression_codegen::const_expression(value, &environment, &facade));
             let value = value.unwrap_or_else(|| quote!(::core::option::Option::None));
             quote!(#codegen::traits::associated_const(
                 #name,
@@ -696,8 +671,7 @@ fn expand_concrete_impl(
         quote!(#callsite_path)
     });
     let trait_default_methods_module = trait_marker_path.as_ref().map(|marker_path| {
-        let mut module_path: syn::Path =
-            syn::parse2(marker_path.clone()).expect("validated trait path parses");
+        let mut module_path: syn::Path = syn::parse2(marker_path.clone()).expect("validated trait path parses");
         module_path.segments.pop();
         module_path.segments.pop_punct();
         module_path.leading_colon = None;
@@ -711,20 +685,14 @@ fn expand_concrete_impl(
         .trait_path
         .as_ref()
         .and_then(|path| syn::parse2::<syn::Path>(path.tokens.clone()).ok())
-        .and_then(|path| {
-            path.segments
-                .last()
-                .map(|segment| segment.arguments.clone())
-        })
+        .and_then(|path| path.segments.last().map(|segment| segment.arguments.clone()))
         .and_then(|arguments| match arguments {
             syn::PathArguments::AngleBracketed(arguments) => {
                 let mut lifetimes = Vec::new();
                 let mut types = Vec::new();
                 for argument in &arguments.args {
                     match argument {
-                        syn::GenericArgument::Lifetime(lifetime) => {
-                            lifetimes.push(quote!(#lifetime))
-                        }
+                        syn::GenericArgument::Lifetime(lifetime) => lifetimes.push(quote!(#lifetime)),
                         syn::GenericArgument::Type(ty) => types.push(quote!(#ty)),
                         syn::GenericArgument::Const(value) => types.push(quote!(#value)),
                         _ => {}
@@ -848,12 +816,7 @@ fn expand_concrete_impl(
                 quote!(#codegen::traits::SupertraitStatus::Incomplete)
             };
             let expression_args = path.segments.iter().flat_map(|segment| {
-                super::expression_codegen::path_arguments(
-                    &segment.arguments,
-                    &environment,
-                    &facade,
-                    path.span,
-                )
+                super::expression_codegen::path_arguments(&segment.arguments, &environment, &facade, path.span)
             });
             Some(quote! {
                 fn trait_application_provider() -> &'static #codegen::traits::TraitApplicationSpec<#target> {
@@ -883,12 +846,7 @@ fn expand_concrete_impl(
         (Some(path), _, _) => {
             let trait_path = syn::LitStr::new(&trait_source_path(path), path.span);
             let expression_args = path.segments.iter().flat_map(|segment| {
-                super::expression_codegen::path_arguments(
-                    &segment.arguments,
-                    &environment,
-                    &facade,
-                    path.span,
-                )
+                super::expression_codegen::path_arguments(&segment.arguments, &environment, &facade, path.span)
             });
             Some(quote! {
                 fn trait_application_provider() -> &'static #codegen::traits::TraitApplicationSpec<#target> {
@@ -914,19 +872,11 @@ fn expand_concrete_impl(
         }
         _ => None,
     };
-    let implemented_trait = match (
-        declaration.trait_path.as_ref(),
-        trait_definition_provider.as_ref(),
-    ) {
+    let implemented_trait = match (declaration.trait_path.as_ref(), trait_definition_provider.as_ref()) {
         (Some(path), Some(provider)) => {
             let name = syn::LitStr::new(&trait_source_path(path), path.span);
             let expression_args = path.segments.iter().flat_map(|segment| {
-                super::expression_codegen::path_arguments(
-                    &segment.arguments,
-                    &environment,
-                    &facade,
-                    path.span,
-                )
+                super::expression_codegen::path_arguments(&segment.arguments, &environment, &facade, path.span)
             });
             let expression = quote!(::std::boxed::Box::leak(::std::boxed::Box::new(
                 #codegen::expression::TraitExpressionData::new(
@@ -942,12 +892,7 @@ fn expand_concrete_impl(
         (Some(path), _) => {
             let name = syn::LitStr::new(&trait_source_path(path), path.span);
             let expression_args = path.segments.iter().flat_map(|segment| {
-                super::expression_codegen::path_arguments(
-                    &segment.arguments,
-                    &environment,
-                    &facade,
-                    path.span,
-                )
+                super::expression_codegen::path_arguments(&segment.arguments, &environment, &facade, path.span)
             });
             let expression = quote!(::std::boxed::Box::leak(::std::boxed::Box::new(
                 #codegen::expression::TraitExpressionData::new(
@@ -967,10 +912,8 @@ fn expand_concrete_impl(
         .iter()
         .filter_map(|item| {
             let value = item.value.as_ref()?;
-            let (Some(provider), Some(_)) = (
-                trait_definition_provider.as_ref(),
-                declaration.trait_path.as_ref(),
-            ) else {
+            let (Some(provider), Some(_)) = (trait_definition_provider.as_ref(), declaration.trait_path.as_ref())
+            else {
                 return None;
             };
             let name = syn::LitStr::new(&item.name.to_string(), item.span);
@@ -1017,15 +960,12 @@ fn expand_concrete_impl(
         .iter()
         .filter_map(|item| {
             let value = item.value.as_ref()?;
-            let (Some(provider), Some(_)) = (
-                trait_definition_provider.as_ref(),
-                declaration.trait_path.as_ref(),
-            ) else {
+            let (Some(provider), Some(_)) = (trait_definition_provider.as_ref(), declaration.trait_path.as_ref())
+            else {
                 return None;
             };
             let name = syn::LitStr::new(&item.name.to_string(), item.span);
-            let expression =
-                super::expression_codegen::const_expression(value, &environment, &facade);
+            let expression = super::expression_codegen::const_expression(value, &environment, &facade);
             Some(quote!(#codegen::impls::associated_const_binding(
                 #provider().associated_const_named(#name),
                 #expression.expect("supported const expressions are available"),
@@ -1053,10 +993,7 @@ fn expand_concrete_impl(
     let mut adapter_definitions = Vec::new();
     let mut thread_safe_selectors = Vec::new();
     for (index, method) in declaration.methods.iter().enumerate() {
-        let trait_call_path = declaration
-            .trait_path
-            .as_ref()
-            .map(|path| path.tokens.clone());
+        let trait_call_path = declaration.trait_path.as_ref().map(|path| path.tokens.clone());
         if let Some(definition) = invocation_adapter::definition(
             method,
             index,
@@ -1073,13 +1010,8 @@ fn expand_concrete_impl(
         // applications must supply a `bind_method!` binding, where Rust has
         // monomorphized the target type.
         if declaration.generics.params.is_empty()
-            && let Some(definition) = invocation_adapter::thread_safe_definition(
-                method,
-                index,
-                &target,
-                &trait_call_path,
-                &facade,
-            )
+            && let Some(definition) =
+                invocation_adapter::thread_safe_definition(method, index, &target, &trait_call_path, &facade)
         {
             adapter_definitions.push(definition.tokens);
             thread_safe_selectors.push((index, definition.selector));
@@ -1149,8 +1081,7 @@ fn expand_concrete_impl(
                 let slot = slots[0];
                 quote!(.with_adapters(#slot))
             };
-            let mut method_context =
-                super::invocation::analysis::MethodContext::implementation(&target);
+            let mut method_context = super::invocation::analysis::MethodContext::implementation(&target);
             method_context.extension_receiver = method
                 .receiver
                 .as_ref()
@@ -1194,9 +1125,7 @@ fn expand_concrete_impl(
         }
     };
     let trait_application = if declaration.trait_path.is_some() {
-        quote!(::core::option::Option::Some(
-            trait_application_provider().metadata()
-        ))
+        quote!(::core::option::Option::Some(trait_application_provider().metadata()))
     } else {
         quote!(::core::option::Option::None)
     };
@@ -1292,8 +1221,7 @@ fn trait_source_path(path: &crate::ir::PathIr) -> String {
 /// - `path`: Parsed trait path whose final segment names the trait.
 /// - `suffix`: Generated provider suffix appended to the trait name.
 fn trait_provider_path(path: &crate::ir::PathIr, suffix: &str) -> syn::Path {
-    let mut provider_path: syn::Path =
-        syn::parse2(path.tokens.clone()).expect("validated trait path parses");
+    let mut provider_path: syn::Path = syn::parse2(path.tokens.clone()).expect("validated trait path parses");
     let first = provider_path
         .segments
         .first_mut()

@@ -39,36 +39,21 @@ pub(super) fn return_contains_non_static_lifetime(return_type: &ReturnTypeIr) ->
 ///
 /// Returns whether a non-static or unknown lifetime occurs in the type.
 #[must_use]
-fn type_contains_non_static_lifetime(
-    ty: &TypeIr,
-    bound_lifetimes: &[String],
-    in_function_signature: bool,
-) -> bool {
+fn type_contains_non_static_lifetime(ty: &TypeIr, bound_lifetimes: &[String], in_function_signature: bool) -> bool {
     match &ty.kind {
-        TypeKindIr::Path(path) => {
-            path_contains_non_static_lifetime(path, bound_lifetimes, in_function_signature)
-        }
-        TypeKindIr::Reference {
-            lifetime, element, ..
-        } => {
+        TypeKindIr::Path(path) => path_contains_non_static_lifetime(path, bound_lifetimes, in_function_signature),
+        TypeKindIr::Reference { lifetime, element, .. } => {
             let lifetime_is_non_static = match lifetime {
                 Some(lifetime) if lifetime == "'static" => false,
                 Some(lifetime) => !bound_lifetimes.contains(lifetime),
                 None => !in_function_signature,
             };
-            lifetime_is_non_static
-                || type_contains_non_static_lifetime(
-                    element,
-                    bound_lifetimes,
-                    in_function_signature,
-                )
+            lifetime_is_non_static || type_contains_non_static_lifetime(element, bound_lifetimes, in_function_signature)
         }
-        TypeKindIr::Tuple(items) => items.iter().any(|item| {
-            type_contains_non_static_lifetime(item, bound_lifetimes, in_function_signature)
-        }),
-        TypeKindIr::Slice(element)
-        | TypeKindIr::Array { element, .. }
-        | TypeKindIr::Pointer { element, .. } => {
+        TypeKindIr::Tuple(items) => items
+            .iter()
+            .any(|item| type_contains_non_static_lifetime(item, bound_lifetimes, in_function_signature)),
+        TypeKindIr::Slice(element) | TypeKindIr::Array { element, .. } | TypeKindIr::Pointer { element, .. } => {
             type_contains_non_static_lifetime(element, bound_lifetimes, in_function_signature)
         }
         TypeKindIr::BareFunction {
@@ -79,17 +64,16 @@ fn type_contains_non_static_lifetime(
         } => {
             let mut nested_bound_lifetimes = bound_lifetimes.to_vec();
             nested_bound_lifetimes.extend(lifetimes.iter().cloned());
-            inputs.iter().any(|input| {
-                type_contains_non_static_lifetime(input, &nested_bound_lifetimes, true)
-            }) || output.as_deref().is_some_and(|ty| {
-                type_contains_non_static_lifetime(ty, &nested_bound_lifetimes, true)
-            })
+            inputs
+                .iter()
+                .any(|input| type_contains_non_static_lifetime(input, &nested_bound_lifetimes, true))
+                || output
+                    .as_deref()
+                    .is_some_and(|ty| type_contains_non_static_lifetime(ty, &nested_bound_lifetimes, true))
         }
-        TypeKindIr::TraitObject { bounds, .. } | TypeKindIr::ImplTrait { bounds } => {
-            bounds.iter().any(|bound| {
-                bound_contains_non_static_lifetime(bound, bound_lifetimes, in_function_signature)
-            })
-        }
+        TypeKindIr::TraitObject { bounds, .. } | TypeKindIr::ImplTrait { bounds } => bounds
+            .iter()
+            .any(|bound| bound_contains_non_static_lifetime(bound, bound_lifetimes, in_function_signature)),
         TypeKindIr::Never => false,
         TypeKindIr::Infer | TypeKindIr::Macro | TypeKindIr::Other => true,
     }
@@ -112,42 +96,28 @@ fn path_contains_non_static_lifetime(
 ) -> bool {
     path.qualified_self.as_ref().is_some_and(|qualified| {
         type_contains_non_static_lifetime(&qualified.ty, bound_lifetimes, in_function_signature)
-    }) || path
-        .segments
-        .iter()
-        .any(|segment| match &segment.arguments {
-            PathArgumentsIr::None => false,
-            PathArgumentsIr::AngleBracketed(arguments) => {
-                arguments.iter().any(|argument| match argument {
-                    PathArgumentIr::Lifetime(lifetime) => {
-                        lifetime != "'static" && !bound_lifetimes.contains(lifetime)
-                    }
-                    PathArgumentIr::Type(ty) | PathArgumentIr::AssociatedType { ty, .. } => {
-                        type_contains_non_static_lifetime(
-                            ty,
-                            bound_lifetimes,
-                            in_function_signature,
-                        )
-                    }
-                    PathArgumentIr::Constraint { bounds, .. } => bounds.iter().any(|bound| {
-                        bound_contains_non_static_lifetime(
-                            bound,
-                            bound_lifetimes,
-                            in_function_signature,
-                        )
-                    }),
-                    PathArgumentIr::Other(_) => true,
-                    PathArgumentIr::Const(_) | PathArgumentIr::AssociatedConst { .. } => false,
-                })
+    }) || path.segments.iter().any(|segment| match &segment.arguments {
+        PathArgumentsIr::None => false,
+        PathArgumentsIr::AngleBracketed(arguments) => arguments.iter().any(|argument| match argument {
+            PathArgumentIr::Lifetime(lifetime) => lifetime != "'static" && !bound_lifetimes.contains(lifetime),
+            PathArgumentIr::Type(ty) | PathArgumentIr::AssociatedType { ty, .. } => {
+                type_contains_non_static_lifetime(ty, bound_lifetimes, in_function_signature)
             }
-            PathArgumentsIr::Parenthesized { inputs, output } => {
-                inputs.iter().any(|input| {
-                    type_contains_non_static_lifetime(input, bound_lifetimes, in_function_signature)
-                }) || output.as_deref().is_some_and(|ty| {
-                    type_contains_non_static_lifetime(ty, bound_lifetimes, in_function_signature)
-                })
-            }
-        })
+            PathArgumentIr::Constraint { bounds, .. } => bounds
+                .iter()
+                .any(|bound| bound_contains_non_static_lifetime(bound, bound_lifetimes, in_function_signature)),
+            PathArgumentIr::Other(_) => true,
+            PathArgumentIr::Const(_) | PathArgumentIr::AssociatedConst { .. } => false,
+        }),
+        PathArgumentsIr::Parenthesized { inputs, output } => {
+            inputs
+                .iter()
+                .any(|input| type_contains_non_static_lifetime(input, bound_lifetimes, in_function_signature))
+                || output
+                    .as_deref()
+                    .is_some_and(|ty| type_contains_non_static_lifetime(ty, bound_lifetimes, in_function_signature))
+        }
+    })
 }
 
 /// Returns whether a bound retains a non-static lifetime.
@@ -166,12 +136,8 @@ fn bound_contains_non_static_lifetime(
     in_function_signature: bool,
 ) -> bool {
     match bound {
-        GenericBoundIr::Lifetime(lifetime) => {
-            lifetime != "'static" && !bound_lifetimes.contains(lifetime)
-        }
-        GenericBoundIr::Trait {
-            path, lifetimes, ..
-        } => {
+        GenericBoundIr::Lifetime(lifetime) => lifetime != "'static" && !bound_lifetimes.contains(lifetime),
+        GenericBoundIr::Trait { path, lifetimes, .. } => {
             let mut nested_bound_lifetimes = bound_lifetimes.to_vec();
             nested_bound_lifetimes.extend(lifetimes.iter().cloned());
             path_contains_non_static_lifetime(path, &nested_bound_lifetimes, in_function_signature)
@@ -266,9 +232,7 @@ mod tests {
             "owned returns do not carry a borrow lifetime"
         );
         assert!(
-            return_contains_non_static_lifetime(&ReturnTypeIr::Type(parsed_type(quote!(
-                Wrapper<'a>
-            )),)),
+            return_contains_non_static_lifetime(&ReturnTypeIr::Type(parsed_type(quote!(Wrapper<'a>)),)),
             "a return type with a non-static argument lifetime must be detected"
         );
     }

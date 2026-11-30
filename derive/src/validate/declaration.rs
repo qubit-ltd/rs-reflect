@@ -48,9 +48,7 @@ use crate::ir::ValidatedDeclaration;
     dead_code,
     reason = "the staged validation API is exercised directly by unit tests and later expansion tasks"
 )]
-pub(crate) fn validate_declaration(
-    declaration: ParsedDeclaration,
-) -> syn::Result<ValidatedDeclaration> {
+pub(crate) fn validate_declaration(declaration: ParsedDeclaration) -> syn::Result<ValidatedDeclaration> {
     match validation_error(&declaration.declaration) {
         Some(error) => Err(error),
         None => Ok(ValidatedDeclaration {
@@ -239,11 +237,7 @@ fn validate_attributes(attributes: &[HelperAttributeIr], errors: &mut ErrorColle
 /// - `specialization`: Named concrete bindings to validate.
 /// - `generics`: Generic parameter declaration to compare against.
 /// - `errors`: Collector for independent diagnostics.
-fn validate_specialization(
-    specialization: &SpecializationIr,
-    generics: &GenericsIr,
-    errors: &mut ErrorCollector,
-) {
+fn validate_specialization(specialization: &SpecializationIr, generics: &GenericsIr, errors: &mut ErrorCollector) {
     let expected: HashMap<_, _> = generics
         .params
         .iter()

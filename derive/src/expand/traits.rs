@@ -44,10 +44,8 @@ pub(crate) fn expand(declaration: TraitDeclarationIr, context: &ExpansionContext
     let codegen = quote!(#facade::__private::codegen_v4);
     let marker = format_ident!("__QubitReflectTraitDef_{}", declaration.name);
     let spec_provider = format_ident!("__QubitReflectTraitDef_{}_SPEC", declaration.name);
-    let supertrait_applications_provider = format_ident!(
-        "__QubitReflectTraitDef_{}_APPLICATION_SUPERTRAITS",
-        declaration.name
-    );
+    let supertrait_applications_provider =
+        format_ident!("__QubitReflectTraitDef_{}_APPLICATION_SUPERTRAITS", declaration.name);
     let supertrait_applications_for_provider = format_ident!(
         "__QubitReflectTraitDef_{}_APPLICATION_SUPERTRAITS_FOR",
         declaration.name
@@ -56,10 +54,7 @@ pub(crate) fn expand(declaration: TraitDeclarationIr, context: &ExpansionContext
         "__QubitReflectTraitDef_{}_APPLICATION_ALL_SUPERTRAITS",
         declaration.name
     );
-    let default_methods_provider = format_ident!(
-        "__QubitReflectTraitDef_{}_DEFAULT_METHODS",
-        declaration.name
-    );
+    let default_methods_provider = format_ident!("__QubitReflectTraitDef_{}_DEFAULT_METHODS", declaration.name);
     let trait_name = declaration.name.to_string();
     let trait_name_literal = LitStr::new(&trait_name, declaration.span);
     let visibility = match &declaration.visibility {
@@ -68,15 +63,11 @@ pub(crate) fn expand(declaration: TraitDeclarationIr, context: &ExpansionContext
             let path = LitStr::new(&path.source, declaration.span);
             quote!(#codegen::traits::TraitVisibility::Restricted(#path))
         }
-        VisibilityIr::Crate
-        | VisibilityIr::Super
-        | VisibilityIr::SelfValue
-        | VisibilityIr::Inherited => {
+        VisibilityIr::Crate | VisibilityIr::Super | VisibilityIr::SelfValue | VisibilityIr::Inherited => {
             quote!(#codegen::traits::TraitVisibility::Private)
         }
     };
-    let generic_definition =
-        super::traits::generic_definition(&declaration.generics, declaration.span, &facade);
+    let generic_definition = super::traits::generic_definition(&declaration.generics, declaration.span, &facade);
     let trait_metadata = metadata::build(&declaration, &trait_name_literal, &facade);
     let methods = trait_metadata.methods;
     let associated_types = trait_metadata.associated_types;
@@ -86,14 +77,10 @@ pub(crate) fn expand(declaration: TraitDeclarationIr, context: &ExpansionContext
         .iter()
         .enumerate()
         .filter_map(|(index, bound)| match bound {
-            GenericBoundIr::Trait {
-                path, lifetimes, ..
-            } => {
+            GenericBoundIr::Trait { path, lifetimes, .. } => {
                 let name = LitStr::new(&path.source, path.span);
                 let environment =
-                    crate::expand::generic_environment::GenericEnvironment::from_generics(
-                        &declaration.generics,
-                    );
+                    crate::expand::generic_environment::GenericEnvironment::from_generics(&declaration.generics);
                 let arguments = path.segments.iter().flat_map(|segment| {
                     crate::expand::expression_codegen::path_arguments(
                         &segment.arguments,
@@ -103,9 +90,7 @@ pub(crate) fn expand(declaration: TraitDeclarationIr, context: &ExpansionContext
                     )
                 });
                 let lifetimes = lifetimes.iter().map(|lifetime| {
-                    crate::expand::expression_codegen::lifetime_expression(
-                        lifetime, path.span, &facade,
-                    )
+                    crate::expand::expression_codegen::lifetime_expression(lifetime, path.span, &facade)
                 });
                 let expression = quote!(::std::boxed::Box::leak(::std::boxed::Box::new(
                     #codegen::expression::TraitExpressionData::new(
@@ -138,14 +123,10 @@ pub(crate) fn expand(declaration: TraitDeclarationIr, context: &ExpansionContext
         .iter()
         .enumerate()
         .filter_map(|(index, bound)| {
-            let GenericBoundIr::Trait {
-                path, lifetimes, ..
-            } = bound
-            else {
+            let GenericBoundIr::Trait { path, lifetimes, .. } = bound else {
                 return None;
             };
-            let references_child_lifetime =
-                path_references_child_lifetime(path, &declaration.generics);
+            let references_child_lifetime = path_references_child_lifetime(path, &declaration.generics);
             let binding = declaration
                 .supertrait_bindings
                 .iter()
@@ -159,14 +140,7 @@ pub(crate) fn expand(declaration: TraitDeclarationIr, context: &ExpansionContext
             let concrete = lifetimes.is_empty()
                 && !references_child_lifetime
                 && !supertrait_path_contains_projection(path, &declaration.generics);
-            supertrait_application(
-                path,
-                lifetimes,
-                &declaration.generics,
-                &facade,
-                concrete,
-                provider,
-            )
+            supertrait_application(path, lifetimes, &declaration.generics, &facade, concrete, provider)
         })
         .collect::<Vec<_>>();
     let mut retained = match parse2::<ItemTrait>(declaration.retained_tokens.clone()) {
@@ -184,11 +158,10 @@ pub(crate) fn expand(declaration: TraitDeclarationIr, context: &ExpansionContext
         )
         .into_compile_error();
     }
-    let application_hook_tokens =
-        trait_application_hook(&declaration, &spec_provider, &application_hook, &facade);
-    retained.items.push(
-        parse2(application_hook_tokens).expect("the generated trait application hook parses"),
-    );
+    let application_hook_tokens = trait_application_hook(&declaration, &spec_provider, &application_hook, &facade);
+    retained
+        .items
+        .push(parse2(application_hook_tokens).expect("the generated trait application hook parses"));
     let default_methods = super::traits::default_invocation::default_methods_provider(
         &declaration,
         &retained,
@@ -217,9 +190,8 @@ pub(crate) fn expand(declaration: TraitDeclarationIr, context: &ExpansionContext
                 binding.index
             );
             let trait_name = &declaration.name;
-            let mut check_generics =
-                syn::parse2::<syn::Generics>(declaration.generics.impl_declaration.clone())
-                    .expect("validated trait generics parse");
+            let mut check_generics = syn::parse2::<syn::Generics>(declaration.generics.impl_declaration.clone())
+                .expect("validated trait generics parse");
             check_generics
                 .params
                 .insert(0, syn::parse_quote!(__QubitReflectTarget: ?Sized));
@@ -230,9 +202,8 @@ pub(crate) fn expand(declaration: TraitDeclarationIr, context: &ExpansionContext
                 );
             }
             let trait_arguments = &declaration.generics.arguments;
-            let child_bound =
-                syn::parse2::<syn::TypeParamBound>(quote!(#trait_name #trait_arguments))
-                    .expect("trait declaration arguments form a trait bound");
+            let child_bound = syn::parse2::<syn::TypeParamBound>(quote!(#trait_name #trait_arguments))
+                .expect("trait declaration arguments form a trait bound");
             check_generics
                 .make_where_clause()
                 .predicates
@@ -253,9 +224,7 @@ pub(crate) fn expand(declaration: TraitDeclarationIr, context: &ExpansionContext
         .filter_map(|parameter| match parameter.kind {
             crate::ir::GenericKindIr::Lifetime => None,
             crate::ir::GenericKindIr::Type => {
-                let Ok(syn::GenericParam::Type(mut generic)) =
-                    parse2(parameter.declaration.clone())
-                else {
+                let Ok(syn::GenericParam::Type(mut generic)) = parse2(parameter.declaration.clone()) else {
                     return Some(parameter.declaration.clone());
                 };
                 generic.default = None;
@@ -263,9 +232,7 @@ pub(crate) fn expand(declaration: TraitDeclarationIr, context: &ExpansionContext
                 Some(quote!(#generic))
             }
             crate::ir::GenericKindIr::Const => {
-                let Ok(syn::GenericParam::Const(mut generic)) =
-                    parse2(parameter.declaration.clone())
-                else {
+                let Ok(syn::GenericParam::Const(mut generic)) = parse2(parameter.declaration.clone()) else {
                     return Some(parameter.declaration.clone());
                 };
                 generic.default = None;
@@ -283,27 +250,16 @@ pub(crate) fn expand(declaration: TraitDeclarationIr, context: &ExpansionContext
         .iter()
         .enumerate()
         .filter_map(|(index, bound)| {
-            let GenericBoundIr::Trait {
-                path, lifetimes, ..
-            } = bound
-            else {
+            let GenericBoundIr::Trait { path, lifetimes, .. } = bound else {
                 return None;
             };
             let binding = declaration
                 .supertrait_bindings
                 .iter()
                 .find(|binding| binding.index == index);
-            let can_use_source_application =
-                (has_generics && has_supertrait_arguments(path)) || !lifetimes.is_empty();
+            let can_use_source_application = (has_generics && has_supertrait_arguments(path)) || !lifetimes.is_empty();
             if can_use_source_application && binding.is_none() {
-                return supertrait_application(
-                    path,
-                    lifetimes,
-                    &declaration.generics,
-                    &facade,
-                    false,
-                    None,
-                );
+                return supertrait_application(path, lifetimes, &declaration.generics, &facade, false, None);
             }
             supertrait_application(
                 path,
@@ -405,9 +361,7 @@ fn trait_application_hook(
     facade: &TokenStream,
 ) -> TokenStream {
     let codegen = quote!(#facade::__private::codegen_v4);
-    let environment = crate::expand::generic_environment::GenericEnvironment::from_generics(
-        &declaration.generics,
-    );
+    let environment = crate::expand::generic_environment::GenericEnvironment::from_generics(&declaration.generics);
     let mut arguments = Vec::new();
     let mut identities = Vec::new();
     let mut type_bounds = Vec::new();
@@ -432,10 +386,7 @@ fn trait_application_hook(
             declaration.name
         )
     } else {
-        format_ident!(
-            "__QubitReflectTraitDef_{}_APPLICATION_SUPERTRAITS",
-            declaration.name
-        )
+        format_ident!("__QubitReflectTraitDef_{}_APPLICATION_SUPERTRAITS", declaration.name)
     };
     let direct_supertraits = if has_application_generics {
         quote!(#supertrait_provider::<#(#supertrait_generic_arguments),*>() )
@@ -458,19 +409,16 @@ fn trait_application_hook(
                         #expression,
                     )),
                 );
-                identities
-                    .push(quote!(#codegen::traits::ArgumentIdentity::type_argument::<#name>()));
+                identities.push(quote!(#codegen::traits::ArgumentIdentity::type_argument::<#name>()));
                 type_bounds.push(quote!(#name: 'static));
             }
             crate::ir::GenericKindIr::Const => {
                 let parameter_metadata = quote!(#spec_provider().generic_parameter_at(#index));
                 let value = quote!(#codegen::expression::ConstExpression::from_const(#name));
-                arguments.push(
-                    quote!(#codegen::expression::GenericArgumentMetadata::const_argument(
-                        #parameter_metadata,
-                        #value,
-                    )),
-                );
+                arguments.push(quote!(#codegen::expression::GenericArgumentMetadata::const_argument(
+                    #parameter_metadata,
+                    #value,
+                )));
                 identities.push(quote!(#codegen::traits::ArgumentIdentity::const_argument(#value)));
             }
         }
@@ -523,31 +471,23 @@ fn has_supertrait_arguments(path: &PathIr) -> bool {
 /// - `path`: Supertrait path whose arguments are inspected.
 /// - `generics`: Generic parameters declared by the reflected trait.
 fn supertrait_path_contains_projection(path: &PathIr, generics: &crate::ir::GenericsIr) -> bool {
-    path.segments
-        .iter()
-        .any(|segment| match &segment.arguments {
-            PathArgumentsIr::None => false,
-            PathArgumentsIr::AngleBracketed(arguments) => {
-                arguments.iter().any(|argument| match argument {
-                    PathArgumentIr::Type(ty) | PathArgumentIr::AssociatedType { ty, .. } => {
-                        type_contains_projection(ty, generics)
-                    }
-                    PathArgumentIr::Constraint { .. }
-                    | PathArgumentIr::Lifetime(_)
-                    | PathArgumentIr::Const(_)
-                    | PathArgumentIr::AssociatedConst { .. }
-                    | PathArgumentIr::Other(_) => false,
-                })
+    path.segments.iter().any(|segment| match &segment.arguments {
+        PathArgumentsIr::None => false,
+        PathArgumentsIr::AngleBracketed(arguments) => arguments.iter().any(|argument| match argument {
+            PathArgumentIr::Type(ty) | PathArgumentIr::AssociatedType { ty, .. } => {
+                type_contains_projection(ty, generics)
             }
-            PathArgumentsIr::Parenthesized { inputs, output } => {
-                inputs
-                    .iter()
-                    .any(|ty| type_contains_projection(ty, generics))
-                    || output
-                        .as_ref()
-                        .is_some_and(|ty| type_contains_projection(ty, generics))
-            }
-        })
+            PathArgumentIr::Constraint { .. }
+            | PathArgumentIr::Lifetime(_)
+            | PathArgumentIr::Const(_)
+            | PathArgumentIr::AssociatedConst { .. }
+            | PathArgumentIr::Other(_) => false,
+        }),
+        PathArgumentsIr::Parenthesized { inputs, output } => {
+            inputs.iter().any(|ty| type_contains_projection(ty, generics))
+                || output.as_ref().is_some_and(|ty| type_contains_projection(ty, generics))
+        }
+    })
 }
 
 /// Detects associated-type projections or opaque syntax in a type expression.
@@ -565,59 +505,44 @@ fn type_contains_projection(ty: &crate::ir::TypeIr, generics: &crate::ir::Generi
                 || path.segments.first().is_some_and(|first| {
                     (first.name == "Self"
                         || generics.params.iter().any(|parameter| {
-                            parameter.kind == crate::ir::GenericKindIr::Type
-                                && parameter.name == first.name
+                            parameter.kind == crate::ir::GenericKindIr::Type && parameter.name == first.name
                         }))
                         && path.segments.len() > 1
                 })
-                || path
-                    .segments
-                    .iter()
-                    .any(|segment| match &segment.arguments {
-                        PathArgumentsIr::None => false,
-                        PathArgumentsIr::AngleBracketed(arguments) => {
-                            arguments.iter().any(|argument| match argument {
-                                PathArgumentIr::Type(ty)
-                                | PathArgumentIr::AssociatedType { ty, .. } => {
-                                    type_contains_projection(ty, generics)
-                                }
-                                PathArgumentIr::Constraint { .. }
-                                | PathArgumentIr::Lifetime(_)
-                                | PathArgumentIr::Const(_)
-                                | PathArgumentIr::AssociatedConst { .. }
-                                | PathArgumentIr::Other(_) => false,
-                            })
+                || path.segments.iter().any(|segment| match &segment.arguments {
+                    PathArgumentsIr::None => false,
+                    PathArgumentsIr::AngleBracketed(arguments) => arguments.iter().any(|argument| match argument {
+                        PathArgumentIr::Type(ty) | PathArgumentIr::AssociatedType { ty, .. } => {
+                            type_contains_projection(ty, generics)
                         }
-                        PathArgumentsIr::Parenthesized { inputs, output } => {
-                            inputs
-                                .iter()
-                                .any(|ty| type_contains_projection(ty, generics))
-                                || output
-                                    .as_ref()
-                                    .is_some_and(|ty| type_contains_projection(ty, generics))
-                        }
-                    })
+                        PathArgumentIr::Constraint { .. }
+                        | PathArgumentIr::Lifetime(_)
+                        | PathArgumentIr::Const(_)
+                        | PathArgumentIr::AssociatedConst { .. }
+                        | PathArgumentIr::Other(_) => false,
+                    }),
+                    PathArgumentsIr::Parenthesized { inputs, output } => {
+                        inputs.iter().any(|ty| type_contains_projection(ty, generics))
+                            || output.as_ref().is_some_and(|ty| type_contains_projection(ty, generics))
+                    }
+                })
         }
-        TypeKindIr::Reference { element, .. }
-        | TypeKindIr::Slice(element)
-        | TypeKindIr::Pointer { element, .. } => type_contains_projection(element, generics),
+        TypeKindIr::Reference { element, .. } | TypeKindIr::Slice(element) | TypeKindIr::Pointer { element, .. } => {
+            type_contains_projection(element, generics)
+        }
         TypeKindIr::Tuple(elements) => elements
             .iter()
             .any(|element| type_contains_projection(element, generics)),
         TypeKindIr::Array { element, .. } => type_contains_projection(element, generics),
         TypeKindIr::BareFunction { inputs, output, .. } => {
-            inputs
-                .iter()
-                .any(|input| type_contains_projection(input, generics))
+            inputs.iter().any(|input| type_contains_projection(input, generics))
                 || output
                     .as_ref()
                     .is_some_and(|output| type_contains_projection(output, generics))
         }
         TypeKindIr::TraitObject { bounds, .. } | TypeKindIr::ImplTrait { bounds } => {
             bounds.iter().any(|bound| match bound {
-                GenericBoundIr::Trait { path, .. } => {
-                    supertrait_path_contains_projection(path, generics)
-                }
+                GenericBoundIr::Trait { path, .. } => supertrait_path_contains_projection(path, generics),
                 GenericBoundIr::Lifetime(_) | GenericBoundIr::Other(_) => false,
             })
         }
@@ -700,8 +625,7 @@ fn supertrait_application_arguments(
         match argument {
             PathArgumentIr::Type(ty) => {
                 let ty_tokens = &ty.tokens;
-                let expression =
-                    super::expression_codegen::type_expression(ty, environment, facade);
+                let expression = super::expression_codegen::type_expression(ty, environment, facade);
                 if concrete {
                     arguments.push(quote!(#facade::__private::codegen_v4::expression::GenericArgumentMetadata::positional_type_argument::<#ty_tokens>(#expression)));
                     identity.push(
@@ -752,15 +676,9 @@ fn supertrait_application(
     binding_provider: Option<&PathIr>,
 ) -> Option<TokenStream> {
     let codegen = quote!(#facade::__private::codegen_v4);
-    let environment =
-        crate::expand::generic_environment::GenericEnvironment::from_generics(generics);
+    let environment = crate::expand::generic_environment::GenericEnvironment::from_generics(generics);
     let expression_arguments = path.segments.iter().flat_map(|segment| {
-        crate::expand::expression_codegen::path_arguments(
-            &segment.arguments,
-            &environment,
-            facade,
-            path.span,
-        )
+        crate::expand::expression_codegen::path_arguments(&segment.arguments, &environment, facade, path.span)
     });
     let mut source_path = path
         .segments
@@ -772,9 +690,9 @@ fn supertrait_application(
         source_path.insert_str(0, "::");
     }
     let path_literal = LitStr::new(&source_path, path.span);
-    let lifetime_metadata = lifetimes.iter().map(|lifetime| {
-        crate::expand::expression_codegen::lifetime_expression(lifetime, path.span, facade)
-    });
+    let lifetime_metadata = lifetimes
+        .iter()
+        .map(|lifetime| crate::expand::expression_codegen::lifetime_expression(lifetime, path.span, facade));
     let expression = quote!(::std::boxed::Box::leak(::std::boxed::Box::new(
         #codegen::expression::TraitExpressionData::new(
             #path_literal,
@@ -782,8 +700,7 @@ fn supertrait_application(
             ::std::boxed::Box::leak(::std::vec![#(#lifetime_metadata),*].into_boxed_slice()),
         ),
     )));
-    let (arguments, identity) =
-        supertrait_application_arguments(path, &environment, facade, concrete);
+    let (arguments, identity) = supertrait_application_arguments(path, &environment, facade, concrete);
     if let Some(provider_path) = binding_provider {
         let definition_provider = trait_spec_provider_path(provider_path);
         let direct_provider = trait_applications_provider_call(provider_path, false);
@@ -851,8 +768,8 @@ fn trait_applications_provider_call(path: &PathIr, all: bool) -> TokenStream {
 /// - `path`: Source path identifying the reflected trait.
 /// - `suffix`: Generated provider suffix appended to the trait name.
 fn generated_trait_path(path: &PathIr, suffix: &str) -> syn::Path {
-    let mut provider: syn::Path = syn::parse_str(&path.source)
-        .expect("validated trait binding path must parse as a Rust path");
+    let mut provider: syn::Path =
+        syn::parse_str(&path.source).expect("validated trait binding path must parse as a Rust path");
     let segment = provider
         .segments
         .last_mut()
