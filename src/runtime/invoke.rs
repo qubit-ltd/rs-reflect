@@ -1523,16 +1523,6 @@ fn validate_bindings<M: ValueMode>(
             || concrete.iter().zip(&parameters).any(|(binding, source)| {
                 binding.index() != source.index()
                     || binding.passing() != source.passing()
-                    || !matches!(
-                        (binding.pattern(), source.pattern()),
-                        (ParameterPattern::Identifier(_), ParameterPattern::Identifier(_))
-                            | (ParameterPattern::Wildcard, ParameterPattern::Wildcard)
-                            | (ParameterPattern::Destructure, ParameterPattern::Destructure)
-                            | (
-                                ParameterPattern::DestructurePattern(_),
-                                ParameterPattern::DestructurePattern(_)
-                            )
-                    )
             }))
     {
         return Err(InvocationErrorKind::ArgumentTypeUnavailable { index: 0 });
