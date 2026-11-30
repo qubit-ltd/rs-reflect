@@ -6,6 +6,7 @@ publish = false
 
 [features]
 extra-members = []
+nested-enum-members = []
 wire-names = []
 
 [dependencies]

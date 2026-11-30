@@ -53,6 +53,30 @@
       "features": ["conditional-extra"]
     },
     {
+      "name": "conditional-attributes-default",
+      "commands": ["check", "test"],
+      "packages": ["conditional-attributes-consumer"],
+      "features": []
+    },
+    {
+      "name": "conditional-attributes-extra-members",
+      "commands": ["check", "test"],
+      "packages": ["conditional-attributes-consumer"],
+      "features": ["extra-members"]
+    },
+    {
+      "name": "conditional-attributes-nested-condition-false",
+      "commands": ["check", "test"],
+      "packages": ["conditional-attributes-consumer"],
+      "features": ["nested-enum-members"]
+    },
+    {
+      "name": "conditional-attributes-nested-condition-true",
+      "commands": ["check", "test"],
+      "packages": ["conditional-attributes-consumer"],
+      "features": ["extra-members", "nested-enum-members", "wire-names"]
+    },
+    {
       "name": "bench-internals",
       "commands": ["check", "test", "clippy"],
       "packages": ["qubit-reflect"],

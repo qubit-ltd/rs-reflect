@@ -1,3 +1,13 @@
+// =============================================================================
+//    Copyright (c) 2025 - 2026 Haixing Hu.
+//
+//    SPDX-License-Identifier: Apache-2.0
+//
+//    Licensed under the Apache License, Version 2.0.
+// =============================================================================
+
+//! Downstream consumer fixture for conditional and ordinary source attributes.
+
 use async_trait::async_trait;
 use qubit_reflect::Reflect;
 use qubit_reflect::ReflectImpl;
@@ -6,61 +16,104 @@ use serde::Serialize;
 #[cfg(test)]
 const ASYNC_TRAIT_PATH: &str = concat!(module_path!(), "::AsyncContract");
 
+/// Record whose serde and reflection views vary independently by feature.
 #[Reflect]
 #[derive(Serialize)]
 pub struct Record {
     #[cfg_attr(feature = "wire-names", serde(rename = "wire_label"))]
+    /// Label serialized under a feature-selected wire name.
     pub label: String,
-    #[cfg_attr(
-        feature = "extra-members",
-        cfg_attr(all(), serde(rename = "optional_wire"))
-    )]
+    #[cfg_attr(feature = "extra-members", cfg_attr(all(), serde(rename = "optional_wire")))]
     #[cfg(feature = "extra-members")]
+    /// Optional value present only when the `extra-members` feature is enabled.
     pub optional: u8,
     #[reflect(skip)]
+    /// Value retained for serialization but omitted from reflection metadata.
     pub serialization_only: bool,
 }
 
+/// Tuple record used to check source indexes across conditional fields.
 #[Reflect]
 #[derive(Serialize)]
-pub struct TupleRecord(pub u8, #[cfg(feature = "extra-members")] u16, u32);
+pub struct TupleRecord(
+    /// Always-present first source field.
+    pub u8,
+    /// Feature-gated middle source field.
+    #[cfg(feature = "extra-members")]
+    u16,
+    /// Always-present final source field.
+    u32,
+);
 
+/// Type whose serde rename attribute does not change structural reflection.
 #[Reflect]
 #[derive(Serialize)]
 pub struct OrdinaryAttributeType {
     #[cfg_attr(feature = "wire-names", serde(rename = "ordinary_wire"))]
+    /// Value serialized with an optional wire name.
     pub value: u8,
 }
 
+/// Enum used to validate conditional named, tuple, and unit variants.
 #[Reflect]
 #[derive(Serialize)]
 pub enum Choice {
+    /// Variant with named fields.
     Named {
         #[cfg_attr(feature = "wire-names", serde(rename = "wire_value"))]
+        /// Value serialized under a feature-selected wire name.
         value: u8,
         #[cfg(feature = "extra-members")]
+        /// Field present only with the `extra-members` feature.
         extra: u16,
+        #[cfg(feature = "nested-enum-members")]
+        #[cfg_attr(feature = "nested-enum-members", cfg_attr(all(), cfg(feature = "extra-members")))]
+        #[cfg_attr(feature = "wire-names", serde(rename = "nested_wire"))]
+        /// Field included by the recursively evaluated enum-member condition.
+        nested: u32,
     },
-    Tuple(u8, #[cfg(feature = "extra-members")] u16),
+    /// Variant with positional fields.
+    Tuple(
+        /// Always-present first payload value.
+        u8,
+        /// Feature-gated second payload value.
+        #[cfg(feature = "extra-members")]
+        u16,
+        /// Third payload value included by the recursively evaluated condition.
+        #[cfg(feature = "nested-enum-members")]
+        #[cfg_attr(feature = "nested-enum-members", cfg_attr(all(), cfg(feature = "extra-members")))]
+        u32,
+    ),
+    /// Variant included by the recursively evaluated enum-member condition.
+    #[cfg(feature = "nested-enum-members")]
+    #[cfg_attr(feature = "nested-enum-members", cfg_attr(all(), cfg(feature = "extra-members")))]
+    Nested {
+        /// Value serialized under a feature-selected wire name.
+        #[cfg_attr(feature = "wire-names", serde(rename = "nested_variant_wire"))]
+        value: u8,
+    },
+    /// Unit variant present only with the `extra-members` feature.
     #[cfg(feature = "extra-members")]
     Optional,
 }
 
+/// Async trait whose methods carry conditional and reflection-only attributes.
 #[Reflect]
 #[async_trait]
 pub trait AsyncContract {
+    /// Returns the service's stable read value.
     async fn read(&self) -> u32;
 
     #[cfg(feature = "extra-members")]
+    /// Optional async operation present with the `extra-members` feature.
     async fn optional(&self);
 
-    #[cfg_attr(
-        feature = "extra-members",
-        cfg_attr(all(), reflect(skip), allow(dead_code))
-    )]
+    #[cfg_attr(feature = "extra-members", cfg_attr(all(), reflect(skip), allow(dead_code)))]
+    /// Async method omitted from reflection when `extra-members` is enabled.
     async fn reflection_only(&self);
 }
 
+/// Concrete implementation used by the async trait metadata fixture.
 #[Reflect]
 pub struct Service;
 
@@ -74,22 +127,24 @@ impl AsyncContract for Service {
     #[cfg(feature = "extra-members")]
     async fn optional(&self) {}
 
-    #[cfg_attr(
-        feature = "extra-members",
-        cfg_attr(all(), reflect(skip), allow(dead_code))
-    )]
+    #[cfg_attr(feature = "extra-members", cfg_attr(all(), reflect(skip), allow(dead_code)))]
     async fn reflection_only(&self) {}
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use qubit_reflect::ReflectionContext;
     use qubit_reflect::TypeDescriptor;
     use qubit_reflect::construct::ConstructionAvailability;
 
+    use super::ASYNC_TRAIT_PATH;
+    use super::Choice;
+    use super::OrdinaryAttributeType;
+    use super::Record;
+    use super::TupleRecord;
+
     #[test]
-    fn serde_attributes_and_reflection_only_skip_are_preserved() {
+    fn test_serde_attributes_and_reflection_only_skip_are_preserved() {
         let record = Record {
             label: "name".to_owned(),
             #[cfg(feature = "extra-members")]
@@ -122,29 +177,55 @@ mod tests {
     }
 
     #[test]
-    fn named_and_tuple_enum_layouts_follow_feature_configuration() {
+    fn test_named_and_tuple_enum_layouts_follow_feature_configuration() {
         let choice = TypeDescriptor::of::<Choice>();
         let serialized = serde_json::to_value(Choice::Named {
             value: 5,
             #[cfg(feature = "extra-members")]
             extra: 9,
+            #[cfg(all(feature = "nested-enum-members", feature = "extra-members"))]
+            nested: 12,
         })
         .expect("enum serialization succeeds");
         #[cfg(feature = "wire-names")]
         assert_eq!(serialized["Named"]["wire_value"], 5);
         #[cfg(not(feature = "wire-names"))]
         assert_eq!(serialized["Named"]["value"], 5);
+        #[cfg(all(feature = "nested-enum-members", feature = "extra-members", feature = "wire-names"))]
+        assert_eq!(serialized["Named"]["nested_wire"], 12);
+        #[cfg(all(
+            feature = "nested-enum-members",
+            feature = "extra-members",
+            not(feature = "wire-names")
+        ))]
+        assert_eq!(serialized["Named"]["nested"], 12);
         let named = choice.variant("Named").expect("named variant exists");
         assert!(named.field("value").is_ok());
         #[cfg(feature = "extra-members")]
         assert!(named.field("extra").is_ok());
         #[cfg(not(feature = "extra-members"))]
         assert!(named.field("extra").is_err());
+        #[cfg(all(feature = "nested-enum-members", feature = "extra-members"))]
+        assert!(named.field("nested").is_ok());
+        #[cfg(not(all(feature = "nested-enum-members", feature = "extra-members")))]
+        assert!(named.field("nested").is_err());
         let tuple = choice.variant("Tuple").expect("tuple variant exists");
-        #[cfg(feature = "extra-members")]
+        #[cfg(all(feature = "extra-members", feature = "nested-enum-members"))]
+        assert_eq!(tuple.fields().len(), 3);
+        #[cfg(all(feature = "extra-members", not(feature = "nested-enum-members")))]
         assert_eq!(tuple.fields().len(), 2);
         #[cfg(not(feature = "extra-members"))]
         assert_eq!(tuple.fields().len(), 1);
+        #[cfg(all(feature = "nested-enum-members", feature = "extra-members"))]
+        assert!(choice.variant("Nested").is_ok());
+        #[cfg(not(all(feature = "nested-enum-members", feature = "extra-members")))]
+        assert!(choice.variant("Nested").is_err());
+        #[cfg(all(feature = "nested-enum-members", feature = "extra-members", feature = "wire-names"))]
+        {
+            let serialized =
+                serde_json::to_value(Choice::Nested { value: 8 }).expect("nested enum serialization succeeds");
+            assert_eq!(serialized["Nested"]["nested_variant_wire"], 8);
+        }
         #[cfg(feature = "extra-members")]
         assert!(choice.variant("Optional").is_ok());
         #[cfg(not(feature = "extra-members"))]
@@ -160,11 +241,9 @@ mod tests {
     }
 
     #[test]
-    fn async_trait_and_impl_macros_keep_the_active_reflected_members() {
+    fn test_async_trait_and_impl_macros_keep_the_active_reflected_members() {
         let context = ReflectionContext::global();
-        context
-            .initialize()
-            .expect("trait and impl fragments initialize");
+        context.initialize().expect("trait and impl fragments initialize");
         let trait_definition = context
             .trait_definition_by_name(ASYNC_TRAIT_PATH)
             .expect("the async trait declaration is reflected");
@@ -177,9 +256,7 @@ mod tests {
         assert!(trait_definition.methods().get("reflection_only").is_none());
         #[cfg(not(feature = "extra-members"))]
         assert!(trait_definition.methods().get("reflection_only").is_some());
-        let implementations = context
-            .impl_definitions()
-            .expect("impl metadata is available");
+        let implementations = context.impl_definitions().expect("impl metadata is available");
         let implementation = implementations
             .iter()
             .find(|implementation| implementation.methods().get("read").is_some())

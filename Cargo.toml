@@ -99,6 +99,11 @@ path = "tests/invocation_macro_contract_tests.rs"
 required-features = ["derive"]
 
 [[test]]
+name = "bind_method_borrow_origin_tests"
+path = "tests/bind_method_borrow_origin_tests.rs"
+required-features = ["derive"]
+
+[[test]]
 name = "panic_abort_invocation_tests"
 path = "tests/panic_abort_invocation_tests.rs"
 required-features = ["derive"]
