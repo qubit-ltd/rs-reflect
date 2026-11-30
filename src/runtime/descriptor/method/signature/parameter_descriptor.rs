@@ -38,11 +38,11 @@ impl<'ctx> ParameterDescriptor<'ctx> {
     pub const fn index(self) -> usize {
         self.metadata.index
     }
-    /// Returns the source identifier, or `None` for wildcard and destructured
-    /// patterns.
+    /// Returns the non-empty source identifier, or `None` for anonymous,
+    /// wildcard, and destructured patterns.
     pub const fn name(self) -> Option<&'static str> {
         match self.metadata.pattern {
-            ParameterPattern::Identifier(name) => Some(name),
+            ParameterPattern::Identifier(name) if !name.is_empty() => Some(name),
             _ => None,
         }
     }

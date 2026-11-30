@@ -312,10 +312,10 @@ fn test_field_variant_and_trait_impl_lookups_report_exact_results() {
     assert_eq!(method.name(), "convert");
     assert!(matches!(
         method.namespace(),
-        qubit_reflect::descriptor::MethodNamespace::Trait { .. }
+        Some(qubit_reflect::descriptor::MethodNamespace::Trait { .. })
     ));
     assert!(method.qualified_name().to_string().contains("BoundaryContract"));
-    assert_eq!(method.definition().name(), "convert");
+    assert_eq!(method.definition().expect("definition is available").name(), "convert");
     assert_eq!(method.visibility(), qubit_reflect::descriptor::TraitVisibility::Public);
     assert!(method.receiver().is_some());
     let parameters = method.parameters();

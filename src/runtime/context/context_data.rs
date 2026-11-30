@@ -962,7 +962,7 @@ fn aggregate_method_catalogs(
             push_method_entry(
                 &mut entries_by_target,
                 type_id,
-                method_entry(namespace, *method, Some(application))?,
+                method_entry(namespace, *method, Some(application), application.implemented_trait)?,
             )?;
         }
     }
@@ -1056,7 +1056,21 @@ fn aggregate_method_catalogs(
                     }
                 }
             };
-            push_method_entry(&mut entries_by_target, type_id, method_entry(namespace, *method, None)?)?;
+            let trait_application = find_trait_application(
+                namespace,
+                applications_by_target.get(&type_id).map_or(&[][..], Vec::as_slice),
+            );
+            let implementation = find_method_implementation(
+                namespace,
+                trait_application,
+                *method,
+                applications_by_target.get(&type_id).map_or(&[][..], Vec::as_slice),
+            );
+            push_method_entry(
+                &mut entries_by_target,
+                type_id,
+                method_entry(namespace, *method, implementation, trait_application)?,
+            )?;
         }
     }
 
@@ -1132,7 +1146,21 @@ fn aggregate_method_catalogs(
                 }
             }
         };
-        push_method_entry(&mut entries_by_target, type_id, method_entry(namespace, *method, None)?)?;
+        let trait_application = find_trait_application(
+            namespace,
+            applications_by_target.get(&type_id).map_or(&[][..], Vec::as_slice),
+        );
+        let implementation = find_method_implementation(
+            namespace,
+            trait_application,
+            *method,
+            applications_by_target.get(&type_id).map_or(&[][..], Vec::as_slice),
+        );
+        push_method_entry(
+            &mut entries_by_target,
+            type_id,
+            method_entry(namespace, *method, implementation, trait_application)?,
+        )?;
     }
 
     entries_by_target
@@ -1151,12 +1179,67 @@ fn aggregate_method_catalogs(
                         effective: entry.method,
                         specializations: Arc::from(entry.specializations.into_boxed_slice()),
                         implementation: entry.implementation,
+                        trait_application: entry.trait_application,
                     })
                 })
                 .collect::<Result<Vec<_>, _>>()?;
             Ok((type_id, Arc::from(methods.into_boxed_slice())))
         })
         .collect()
+}
+
+/// Finds the trait application represented by a previously validated method namespace.
+fn find_trait_application(
+    namespace: MethodNamespaceKey,
+    applications: &[&'static ImplApplicationMetadata],
+) -> Option<&'static TraitApplicationMetadata> {
+    applications.iter().find_map(|application| {
+        let trait_application = application.implemented_trait?;
+        let matches = match namespace {
+            MethodNamespaceKey::Inherent => false,
+            MethodNamespaceKey::TraitApplication { definition, identity } => {
+                trait_application
+                    .definition
+                    .is_some_and(|actual| actual.id == definition)
+                    && trait_application.identity == identity
+            }
+            MethodNamespaceKey::TraitPath {
+                path,
+                identity,
+                application,
+            } => {
+                trait_application_path(trait_application) == Some(path)
+                    && trait_application.identity == identity
+                    && application.map_or(true, |pointer| {
+                        std::ptr::from_ref(trait_application) as usize == pointer
+                    })
+            }
+        };
+        matches.then_some(trait_application)
+    })
+}
+
+/// Finds source implementation metadata for a validated method binding.
+fn find_method_implementation(
+    namespace: MethodNamespaceKey,
+    trait_application: Option<&'static TraitApplicationMetadata>,
+    method: EffectiveMethod,
+    applications: &[&'static ImplApplicationMetadata],
+) -> Option<&'static ImplApplicationMetadata> {
+    applications.iter().copied().find(|application| match namespace {
+        MethodNamespaceKey::Inherent => {
+            application.implemented_trait.is_none()
+                && application
+                    .definition
+                    .methods
+                    .iter()
+                    .any(|declaration| declaration.name == method.metadata.name)
+        }
+        MethodNamespaceKey::TraitApplication { .. } | MethodNamespaceKey::TraitPath { .. } => application
+            .implemented_trait
+            .zip(trait_application)
+            .is_some_and(|(left, right)| std::ptr::eq(left, right)),
+    })
 }
 
 /// Resolves specialization metadata and creates one validated method entry.
@@ -1169,6 +1252,7 @@ fn method_entry(
     namespace: MethodNamespaceKey,
     method: EffectiveMethod,
     implementation: Option<&'static ImplApplicationMetadata>,
+    trait_application: Option<&'static TraitApplicationMetadata>,
 ) -> Result<MethodEntry, ContextError> {
     let (specializations, pending_specs) = match method.resolve_specializations() {
         Ok(specializations) => (specializations.into_vec(), false),
@@ -1187,6 +1271,7 @@ fn method_entry(
         namespace,
         method,
         implementation,
+        trait_application,
         specializations,
         pending_specs,
     })
@@ -1232,6 +1317,9 @@ fn push_method_entry(
             previous.specializations.append(&mut entry.specializations);
             if previous.implementation.is_none() {
                 previous.implementation = entry.implementation;
+            }
+            if previous.trait_application.is_none() {
+                previous.trait_application = entry.trait_application;
             }
             return Ok(());
         }

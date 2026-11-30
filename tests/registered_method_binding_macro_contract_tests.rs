@@ -29,7 +29,7 @@ impl Reflect for GenericMethodOwner {
 
 #[ReflectImpl]
 impl GenericMethodOwner {
-    fn convert<T: Reflect>(&self, value: T) -> T {
+    pub fn convert<T: Reflect>(&self, value: T) -> T {
         value
     }
 }
@@ -100,6 +100,35 @@ fn test_public_register_method_binding_accepts_typed_method_path() {
 }
 
 #[test]
+fn test_generic_binding_uses_its_concrete_parameter_for_direct_and_selected_calls() {
+    let context = ReflectionContext::builder()
+        .include_linked()
+        .build()
+        .expect("the concrete generic method binding is registered");
+    let target = GenericMethodOwner;
+    let method = context
+        .type_of::<GenericMethodOwner>()
+        .method("convert")
+        .expect("the generic method is reflected");
+    let output = match method.invoke(Invocation::<Local>::on_ref(&target).arg(71_u64)) {
+        Ok(output) => output,
+        Err(failure) => panic!(
+            "direct invocation uses the bound concrete parameter type: {:?}",
+            failure.error().kind()
+        ),
+    };
+    assert_eq!(output.into_owned::<u64>().ok(), Some(71));
+    let selected = method
+        .specialization(&qubit_reflect::descriptor::MethodArguments::new().type_of::<u64>())
+        .expect("the concrete specialization is selectable");
+    let output = match selected.invoke(Invocation::<Local>::on_ref(&target).arg(73_u64)) {
+        Ok(output) => output,
+        Err(_) => panic!("explicit invocation uses the selected concrete parameter type"),
+    };
+    assert_eq!(output.into_owned::<u64>().ok(), Some(73));
+}
+
+#[test]
 fn test_explicit_context_ignores_unselected_method_catalogs() {
     let empty = ReflectionContext::builder()
         .build()
@@ -136,6 +165,9 @@ fn test_lifetime_trait_method_binding_matches_runtime_application_identity() {
         .type_of::<LifetimeBindingTarget>()
         .method("bound")
         .expect("the explicit lifetime trait binding is registered");
+    assert!(method.namespace().is_some());
+    assert!(method.definition().is_none());
+    assert!(method.qualified_name().to_string().contains("LifetimeBindingTrait"));
     let output = match method.invoke(Invocation::<Local>::on_ref(&target)) {
         Ok(output) => output,
         Err(_) => panic!("the binding identity matches the registered trait application"),
@@ -202,6 +234,7 @@ fn test_external_lifetime_trait_application_keeps_typed_identity_and_source() {
 #[allow(dead_code)]
 trait ExternalAliasBindingTrait<T> {
     fn value(&self) -> usize;
+    fn apply(&self, value: u64) -> u64;
 }
 
 use self::ExternalAliasBindingTrait as ImportedExternalAliasBindingTrait;
@@ -227,6 +260,11 @@ impl ImportedExternalAliasBindingTrait<u16> for ExternalAliasBindingTarget {
     fn value(&self) -> usize {
         47
     }
+
+    #[reflect(skip)]
+    fn apply(&self, value: u64) -> u64 {
+        value
+    }
 }
 
 struct SecondExternalAliasBindingTarget;
@@ -245,6 +283,32 @@ impl AnotherExternalAliasBindingTrait<u16> for SecondExternalAliasBindingTarget 
     fn value(&self) -> usize {
         53
     }
+
+    #[reflect(skip)]
+    fn apply(&self, value: u64) -> u64 {
+        value
+    }
+}
+
+#[test]
+fn test_anonymous_typed_binding_parameter_has_no_public_name() {
+    let binding = bind_method!(
+        <ExternalAliasBindingTarget as ImportedExternalAliasBindingTrait<u16>>::apply
+            as fn(&ExternalAliasBindingTarget, u64) -> u64,
+        external_trait = ExternalAliasBindingHandle
+    );
+    let context = ReflectionContext::builder()
+        .include_linked()
+        .bind(binding)
+        .build()
+        .expect("the typed external method binding resolves");
+    let method = context
+        .type_of::<ExternalAliasBindingTarget>()
+        .method("apply")
+        .expect("the typed method is registered");
+    let parameter = method.parameters().iter().next().expect("one parameter is declared");
+    assert_eq!(parameter.name(), None);
+    assert!(method.parameter("").is_err());
 }
 
 register_method_binding!(

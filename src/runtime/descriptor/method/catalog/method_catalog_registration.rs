@@ -238,6 +238,7 @@ impl<'ctx> MethodCatalog<'ctx> {
                     method.effective,
                     method.specializations.clone(),
                     method.implementation,
+                    method.trait_application,
                     self.target.context(),
                 ),
             });

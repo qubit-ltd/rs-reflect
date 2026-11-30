@@ -433,7 +433,7 @@ fn test_effective_method_exposes_definition_visibility_receiver_and_owner() {
         .iter()
         .find_map(|implementation| implementation.methods().get("duplicate"))
         .expect("the inherent method is reflected");
-    let inherent_definition = inherent.definition();
+    let inherent_definition = inherent.definition().expect("inherent declaration is available");
     assert!(matches!(inherent_definition.owner(), MethodDefinitionOwner::Impl(_)));
     assert_eq!(inherent.visibility(), TraitVisibility::Private);
     assert_eq!(inherent_definition.visibility(), TraitVisibility::Private);
@@ -450,7 +450,7 @@ fn test_effective_method_exposes_definition_visibility_receiver_and_owner() {
         .expect("the default method trait implementation is linked")
         .method("status")
         .expect("the inherited method is effective");
-    let default_definition = defaulted.definition();
+    let default_definition = defaulted.definition().expect("trait declaration is available");
     assert!(matches!(default_definition.owner(), MethodDefinitionOwner::Trait(_)));
     assert_eq!(defaulted.visibility(), TraitVisibility::Public);
     assert_eq!(default_definition.visibility(), TraitVisibility::Public);
@@ -493,16 +493,19 @@ fn test_generic_default_methods_keep_their_exact_impl_application() {
             .method("status")
             .expect("the default method is effective");
         match method.namespace() {
-            MethodNamespace::Trait {
+            Some(MethodNamespace::Trait {
                 implementation: owner, ..
-            } => {
+            }) => {
                 assert!(owner.same_application(*implementation));
             }
-            MethodNamespace::Inherent { .. } => {
+            Some(MethodNamespace::Inherent { .. }) | None => {
                 panic!("a trait default method has a trait namespace")
             }
         }
-        assert!(matches!(method.definition().owner(), MethodDefinitionOwner::Trait(_)));
+        assert!(matches!(
+            method.definition().expect("trait method declaration").owner(),
+            MethodDefinitionOwner::Trait(_)
+        ));
         assert!(format!("{}", method.qualified_name()).contains("GenericDefaultContract"));
     }
     assert!(argument_types.contains(&std::any::TypeId::of::<u8>()));
@@ -514,9 +517,9 @@ fn test_generic_default_methods_keep_their_exact_impl_application() {
     assert!(matches!(candidates, Lookup::Ambiguous(_)));
     let mut matched = vec![false; implementations.len()];
     for method in candidates.candidates() {
-        let MethodNamespace::Trait {
+        let Some(MethodNamespace::Trait {
             implementation: owner, ..
-        } = method.namespace()
+        }) = method.namespace()
         else {
             panic!("a generic trait default method has a trait namespace");
         };
@@ -529,7 +532,10 @@ fn test_generic_default_methods_keep_their_exact_impl_application() {
             "each generic application contributes one method candidate"
         );
         matched[index] = true;
-        assert!(matches!(method.definition().owner(), MethodDefinitionOwner::Trait(_)));
+        assert!(matches!(
+            method.definition().expect("trait method declaration").owner(),
+            MethodDefinitionOwner::Trait(_)
+        ));
         assert!(format!("{}", method.qualified_name()).contains("GenericDefaultContract"));
     }
     assert!(matched.into_iter().all(|matched| matched));

@@ -17,6 +17,8 @@ pub struct MethodDescriptor<'ctx> {
     /// Provides the implementation operation used to resolve or dispatch
     /// reflected methods.
     implementation: Option<&'static crate::runtime::descriptor::impl_descriptor::metadata::ImplApplicationMetadata>,
+    /// Verified trait application that scopes this method, when applicable.
+    trait_application: Option<&'static crate::runtime::descriptor::trait_descriptor::TraitApplicationMetadata>,
     /// Returns the reflection context required to resolve this descriptor’s
     /// referenced types.
     context: &'ctx ReflectionContext,
@@ -37,6 +39,7 @@ impl<'ctx> MethodDescriptor<'ctx> {
             effective,
             specializations: std::sync::Arc::from(effective.specializations),
             implementation: None,
+            trait_application: None,
             context,
         }
     }
@@ -61,12 +64,14 @@ impl<'ctx> MethodDescriptor<'ctx> {
         effective: EffectiveMethod,
         specializations: std::sync::Arc<[ResolvedMethodSpecialization]>,
         implementation: Option<&'static crate::runtime::descriptor::impl_descriptor::metadata::ImplApplicationMetadata>,
+        trait_application: Option<&'static crate::runtime::descriptor::trait_descriptor::TraitApplicationMetadata>,
         context: &'ctx ReflectionContext,
     ) -> Self {
         Self {
             effective,
             specializations,
             implementation,
+            trait_application,
             context,
         }
     }
@@ -83,70 +88,59 @@ impl<'ctx> MethodDescriptor<'ctx> {
         self.effective.metadata.name
     }
     /// Returns the context-bound implementation namespace of this method.
-    pub fn namespace(&self) -> MethodNamespace<'ctx> {
-        let implementation = self.implementation_descriptor();
+    pub fn namespace(&self) -> Option<MethodNamespace<'ctx>> {
+        let implementation = self.implementation_descriptor()?;
         match &self.effective.metadata.namespace {
-            MethodNamespaceMetadata::Inherent { .. } => MethodNamespace::Inherent { implementation },
+            MethodNamespaceMetadata::Inherent { .. } => Some(MethodNamespace::Inherent { implementation }),
             MethodNamespaceMetadata::Trait { .. } | MethodNamespaceMetadata::TraitApplication { .. } => {
-                MethodNamespace::Trait {
-                    trait_: implementation
-                        .implemented_trait()
-                        .expect("a trait method has a trait implementation"),
+                Some(MethodNamespace::Trait {
+                    trait_: crate::runtime::descriptor::trait_descriptor::TraitDescriptor::new(
+                        self.trait_application?,
+                        self.context,
+                    ),
                     implementation,
-                }
+                })
             }
         }
     }
     /// Returns the method's structured qualified name.
     pub fn qualified_name(&self) -> MethodQualifiedName<'ctx> {
-        match self.namespace() {
-            MethodNamespace::Inherent { .. } => MethodQualifiedName::Inherent {
+        match self.trait_application {
+            Some(application) => MethodQualifiedName::Trait {
                 target: self.target(),
+                trait_: crate::runtime::descriptor::trait_descriptor::TraitDescriptor::new(application, self.context),
                 name: self.name(),
             },
-            MethodNamespace::Trait { trait_, .. } => MethodQualifiedName::Trait {
+            None => MethodQualifiedName::Inherent {
                 target: self.target(),
-                trait_,
                 name: self.name(),
             },
         }
     }
     /// Provides the implementation descriptor operation used to resolve or
     /// dispatch reflected methods.
-    fn implementation_descriptor(&self) -> crate::runtime::descriptor::impl_descriptor::ImplDescriptor<'ctx> {
-        if let Some(implementation) = self.implementation {
-            return crate::runtime::descriptor::impl_descriptor::ImplDescriptor::new(implementation, self.context);
-        }
-        self.target()
-            .impls()
-            .expect("a method descriptor has registered impl applications")
-            .iter()
-            .find(|implementation| {
-                implementation
-                    .methods()
-                    .iter()
-                    .any(|method| std::ptr::eq(method.effective.metadata, self.effective.metadata))
-            })
-            .expect("a method descriptor belongs to a registered impl application")
+    fn implementation_descriptor(&self) -> Option<crate::runtime::descriptor::impl_descriptor::ImplDescriptor<'ctx>> {
+        self.implementation.map(|implementation| {
+            crate::runtime::descriptor::impl_descriptor::ImplDescriptor::new(implementation, self.context)
+        })
     }
     /// Returns the source declaration that contributes this effective method.
-    pub fn definition(&self) -> crate::runtime::descriptor::trait_descriptor::MethodDefinitionDescriptor<'ctx> {
+    pub fn definition(&self) -> Option<crate::runtime::descriptor::trait_descriptor::MethodDefinitionDescriptor<'ctx>> {
         match self.effective.source {
             MethodImplementationSource::Defaulted | MethodImplementationSource::Required => {
-                let trait_definition = self
-                    .implementation_descriptor()
-                    .implemented_trait()
-                    .and_then(|trait_| trait_.find_definition())
-                    .expect("a linked trait method has a reflected trait definition");
-                trait_definition
-                    .method(self.name())
-                    .expect("the effective method is declared by its reflected trait")
+                let trait_definition = self.trait_application?.definition?;
+                let trait_definition = crate::runtime::descriptor::trait_descriptor::TraitDefinitionDescriptor::new(
+                    trait_definition,
+                    self.context,
+                );
+                trait_definition.method(self.name()).ok()
             }
-            MethodImplementationSource::Declared | MethodImplementationSource::Overridden => self
-                .implementation_descriptor()
-                .definition()
-                .method(self.name())
-                .expect("the effective method is declared by its implementation"),
+            MethodImplementationSource::Declared | MethodImplementationSource::Overridden => Some(
+                self.implementation_descriptor()?
+                    .definition()
+                    .method(self.name())
+                    .ok()?,
+            ),
         }
     }
     /// Returns the visibility retained from the method declaration.
@@ -178,7 +172,7 @@ impl<'ctx> MethodDescriptor<'ctx> {
     /// - `name`: Reflected field name to match against the target.
     pub fn parameter(&self, name: &str) -> Result<ParameterDescriptor<'ctx>, LookupError> {
         let mut matches = self.effective.metadata.parameters.iter().filter(
-            |parameter| matches!(parameter.pattern, ParameterPattern::Identifier(candidate) if candidate == name),
+            |parameter| matches!(parameter.pattern, ParameterPattern::Identifier(candidate) if !candidate.is_empty() && candidate == name),
         );
         let Some(first) = matches.next() else {
             return Err(LookupError::Missing {
@@ -491,7 +485,7 @@ impl<'ctx> MethodDescriptor<'ctx> {
         parameters: Option<&'static [ParameterMetadata]>,
         invocation: PinnedInvocation<'call, M, T>,
     ) -> Result<InvocationOutput<'call, M>, PinnedInvocationFailure<'call, M, T>> {
-        let expected_kind = invocation.pinned_kind_and_type().0;
+        let actual_kind = invocation.pinned_kind_and_type().0;
         if self.effective.metadata.visibility != MethodVisibility::Public {
             return Err(PinnedInvocationFailure::new(
                 InvocationError::new(InvocationErrorKind::VisibilityDenied),
@@ -517,7 +511,21 @@ impl<'ctx> MethodDescriptor<'ctx> {
                 validated.into_invocation(),
             ));
         };
-        if adapter.receiver_type_id() != TypeId::of::<T>() || adapter.receiver_kind() != expected_kind {
+        let declared_kind = self.receiver().map(|receiver| receiver.kind());
+        if adapter.receiver_type_id() != TypeId::of::<T>()
+            || Some(adapter.receiver_kind()) != declared_kind
+            || !matches!(
+                (declared_kind, actual_kind),
+                (
+                    Some(crate::runtime::descriptor::method::ReceiverKind::PinnedShared),
+                    crate::runtime::descriptor::method::ReceiverKind::PinnedShared
+                        | crate::runtime::descriptor::method::ReceiverKind::PinnedMutable,
+                ) | (
+                    Some(crate::runtime::descriptor::method::ReceiverKind::PinnedMutable),
+                    crate::runtime::descriptor::method::ReceiverKind::PinnedMutable,
+                )
+            )
+        {
             return Err(PinnedInvocationFailure::new(
                 InvocationError::new(InvocationErrorKind::ReceiverAdapterUnavailable),
                 validated.into_invocation(),
@@ -557,7 +565,7 @@ impl<'ctx> MethodDescriptor<'ctx> {
             [] if !self.effective.metadata.is_generic => {
                 let availability = self.effective.availability;
                 let adapters = self.effective.adapters.unwrap_or(NO_ADAPTERS);
-                return self.invoke_with(availability, &adapters, invocation, catching, unchecked);
+                return self.invoke_with(availability, &adapters, None, invocation, catching, unchecked);
             }
             [] => {
                 return Err(InvocationAttempt::Rejected(InvocationFailure::new(
@@ -576,6 +584,7 @@ impl<'ctx> MethodDescriptor<'ctx> {
         self.invoke_with_availability(
             specialization.availability,
             &specialization.adapters,
+            specialization.parameters,
             invocation,
             catching,
             unchecked,
@@ -599,6 +608,7 @@ impl<'ctx> MethodDescriptor<'ctx> {
         &self,
         availability: MethodAvailability,
         adapters: &InvocationAdapters,
+        parameters: Option<&'static [ParameterMetadata]>,
         invocation: Invocation<'call, M>,
         catching: bool,
         unchecked: bool,
@@ -619,7 +629,7 @@ impl<'ctx> MethodDescriptor<'ctx> {
             }
             MethodAvailability::Unavailable { reasons } => InvocationAvailability::Unavailable { reasons },
         };
-        self.invoke_with_availability(availability, adapters, invocation, catching, unchecked)
+        self.invoke_with_availability(availability, adapters, parameters, invocation, catching, unchecked)
     }
     /// Checks invocation availability before dispatching to an adapter.
     /// # Type Parameters
@@ -639,6 +649,7 @@ impl<'ctx> MethodDescriptor<'ctx> {
         &self,
         availability: InvocationAvailability,
         adapters: &InvocationAdapters,
+        parameters: Option<&'static [ParameterMetadata]>,
         invocation: Invocation<'call, M>,
         catching: bool,
         unchecked: bool,
@@ -667,7 +678,7 @@ impl<'ctx> MethodDescriptor<'ctx> {
                 invocation,
             )));
         }
-        let bound = match invocation.validate(self.clone()) {
+        let bound = match invocation.validate(self.clone(), parameters) {
             Ok(bound) => bound,
             Err(failure) => return Err(InvocationAttempt::Rejected(failure)),
         };

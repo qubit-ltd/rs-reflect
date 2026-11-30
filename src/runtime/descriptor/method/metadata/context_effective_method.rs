@@ -18,4 +18,7 @@ pub(crate) struct ContextEffectiveMethod {
     /// reflected methods.
     pub(crate) implementation:
         Option<&'static crate::runtime::descriptor::impl_descriptor::metadata::ImplApplicationMetadata>,
+    /// Verified trait application that scopes this method, when applicable.
+    pub(crate) trait_application:
+        Option<&'static crate::runtime::descriptor::trait_descriptor::TraitApplicationMetadata>,
 }

@@ -72,8 +72,4 @@ impl ParameterMetadata {
         self.passing
     }
 
-    /// Returns the source pattern recorded for this parameter.
-    pub(crate) const fn pattern(&self) -> ParameterPattern {
-        self.pattern
-    }
 }

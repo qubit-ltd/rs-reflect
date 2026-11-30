@@ -336,6 +336,7 @@ impl<'ctx> Methods<'ctx> {
                 method.effective,
                 method.specializations.clone(),
                 Some(self.implementation),
+                method.trait_application,
                 self.context,
             )
         })
@@ -361,6 +362,7 @@ impl<'ctx> Methods<'ctx> {
                     method.effective,
                     method.specializations.clone(),
                     Some(self.implementation),
+                    method.trait_application,
                     self.context,
                 )
             })
