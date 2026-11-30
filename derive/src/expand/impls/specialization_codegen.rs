@@ -27,7 +27,10 @@ use crate::ir::ReceiverKindIr;
 ///
 /// Returns the rewritten type syntax.
 #[must_use]
-pub(super) fn substitute_type_syntax(tokens: &TokenStream, replacements: &[(Ident, TokenStream)]) -> TokenStream {
+pub(super) fn substitute_type_syntax(
+    tokens: &TokenStream,
+    replacements: &[(Ident, TokenStream)],
+) -> TokenStream {
     super::internal::generic_substituter::substitute_type_syntax(tokens, replacements)
 }
 
@@ -50,7 +53,8 @@ pub(super) fn typed_extension_receiver_type(
 ) -> Option<TokenStream> {
     if receiver.kind != ReceiverKindIr::Typed
         || crate::expand::invocation::analysis::typed_pinned_receiver_mutable(receiver).is_some()
-        || crate::expand::invocation::analysis::typed_owned_receiver_type(receiver, &quote!(Self)).is_some()
+        || crate::expand::invocation::analysis::typed_owned_receiver_type(receiver, &quote!(Self))
+            .is_some()
     {
         return None;
     }
@@ -70,16 +74,23 @@ mod tests {
 
     #[test]
     fn test_substitute_type_syntax_rewrites_only_generic_type_and_const_paths() {
-        let replacements = [(quote!(T), quote!(u8)), (quote!(N), quote!(4))].map(|(name, value)| {
-            (
-                syn::parse2(name).expect("the replacement name must be an identifier"),
-                value,
-            )
-        });
+        let replacements =
+            [(quote!(T), quote!(u8)), (quote!(N), quote!(4))].map(|(name, value)| {
+                (
+                    syn::parse2(name).expect("the replacement name must be an identifier"),
+                    value,
+                )
+            });
         let cases: [(TokenStream, TokenStream); 6] = [
             (quote!(Vec<T>), quote!(Vec<u8>)),
-            (quote!(<T as Iterator>::Item), quote!(<u8 as Iterator>::Item)),
-            (quote!(Option<Result<T, Vec<T>>>), quote!(Option<Result<u8, Vec<u8>>>)),
+            (
+                quote!(<T as Iterator>::Item),
+                quote!(<u8 as Iterator>::Item),
+            ),
+            (
+                quote!(Option<Result<T, Vec<T>>>),
+                quote!(Option<Result<u8, Vec<u8>>>),
+            ),
             (quote!([T; N + 1]), quote!([u8; 4 + 1])),
             (quote!(Wrapper<Unmatched>), quote!(Wrapper<Unmatched>)),
             (quote!(T::T), quote!(u8::T)),
@@ -87,8 +98,10 @@ mod tests {
 
         for (input, expected) in cases {
             let actual = substitute_type_syntax(&input, &replacements);
-            let actual: syn::Type = syn::parse2(actual).expect("substitution must retain valid type syntax");
-            let expected: syn::Type = syn::parse2(expected).expect("the expected result must be valid type syntax");
+            let actual: syn::Type =
+                syn::parse2(actual).expect("substitution must retain valid type syntax");
+            let expected: syn::Type =
+                syn::parse2(expected).expect("the expected result must be valid type syntax");
             assert_eq!(actual, expected, "input: {input}");
         }
     }

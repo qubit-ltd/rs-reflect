@@ -171,7 +171,9 @@ struct HelperRule {
 const HELPER_RULES: &[HelperRule] = &[HelperRule {
     name: HelperName::Skip,
     source_name: "skip",
-    targets: TargetSet::new(HelperTarget::Field.bit() | HelperTarget::Variant.bit() | HelperTarget::Method.bit()),
+    targets: TargetSet::new(
+        HelperTarget::Field.bit() | HelperTarget::Variant.bit() | HelperTarget::Method.bit(),
+    ),
 }];
 
 /// One parsed helper occurrence, retained separately until duplicate

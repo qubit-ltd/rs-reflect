@@ -129,11 +129,18 @@ pub(super) fn parse_helper_tokens(
 ///
 /// Returns the converted helper when its key and value are valid.
 #[must_use]
-fn convert_meta(meta: Meta, target: HelperTarget, errors: &mut ErrorCollector) -> Option<HelperAttributeIr> {
+fn convert_meta(
+    meta: Meta,
+    target: HelperTarget,
+    errors: &mut ErrorCollector,
+) -> Option<HelperAttributeIr> {
     let span = meta.span();
     let path_text = meta.path().to_token_stream().to_string();
     let Some(source_name) = meta.path().get_ident().map(ToString::to_string) else {
-        errors.push(Error::new(span, format!("unknown reflection helper `{path_text}`")));
+        errors.push(Error::new(
+            span,
+            format!("unknown reflection helper `{path_text}`"),
+        ));
         return None;
     };
     let Some(name) = HelperName::from_str(&source_name) else {

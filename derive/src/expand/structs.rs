@@ -38,7 +38,10 @@ use crate::ir::VisibilityIr;
 ///
 /// Returns a syntax diagnostic when the declaration is not a struct or retained
 /// generic syntax cannot be parsed.
-pub(crate) fn expand(declaration: TypeDeclarationIr, context: &ExpansionContext) -> syn::Result<TokenStream> {
+pub(crate) fn expand(
+    declaration: TypeDeclarationIr,
+    context: &ExpansionContext,
+) -> syn::Result<TokenStream> {
     expand_v4(declaration, context)
 }
 
@@ -51,7 +54,10 @@ pub(crate) fn expand(declaration: TypeDeclarationIr, context: &ExpansionContext)
 ///
 /// - `declaration`: Parsed struct declaration to expand.
 /// - `context`: Expansion context providing runtime paths and stable identity.
-fn expand_v4(declaration: TypeDeclarationIr, context: &ExpansionContext) -> syn::Result<TokenStream> {
+fn expand_v4(
+    declaration: TypeDeclarationIr,
+    context: &ExpansionContext,
+) -> syn::Result<TokenStream> {
     if declaration.kind != TypeDeclarationKindIr::Struct {
         return Err(syn::Error::new(
             declaration.span,
@@ -80,10 +86,9 @@ fn expand_v4(declaration: TypeDeclarationIr, context: &ExpansionContext) -> syn:
         .iter()
         .all(|field| supports_construction(&field.ty, &owner_name))
         && !has_skipped_source_field(&declaration)
-        && declaration
-            .fields
-            .iter()
-            .all(|field| super::generics::field_cfg_attributes(&declaration, None, field.index).is_empty())
+        && declaration.fields.iter().all(|field| {
+            super::generics::field_cfg_attributes(&declaration, None, field.index).is_empty()
+        })
         && visible_fields.len() == declaration.fields.len();
     {
         let where_clause = generics.make_where_clause();
@@ -94,7 +99,9 @@ fn expand_v4(declaration: TypeDeclarationIr, context: &ExpansionContext) -> syn:
             .filter(|parameter| parameter.kind == GenericKindIr::Lifetime)
         {
             let lifetime = syn::Lifetime::new(&format!("'{}", parameter.name), parameter.span);
-            where_clause.predicates.push(syn::parse_quote!(#lifetime: 'static));
+            where_clause
+                .predicates
+                .push(syn::parse_quote!(#lifetime: 'static));
         }
         for parameter in declaration
             .generics
@@ -103,7 +110,9 @@ fn expand_v4(declaration: TypeDeclarationIr, context: &ExpansionContext) -> syn:
             .filter(|parameter| parameter.kind == GenericKindIr::Type)
         {
             let parameter = crate::internal::source_ident(&parameter.name, parameter.span);
-            where_clause.predicates.push(syn::parse_quote!(#parameter: 'static));
+            where_clause
+                .predicates
+                .push(syn::parse_quote!(#parameter: 'static));
         }
         for field in visible_fields.iter().filter(|field| {
             supports_reflection(&field.ty, &owner_name)
@@ -130,7 +139,10 @@ fn expand_v4(declaration: TypeDeclarationIr, context: &ExpansionContext) -> syn:
         } else {
             let binding = format_ident!("field_value");
             let pattern = tuple_field_patterns(&declaration, index, &binding);
-            (quote!(match value { #pattern }), quote!(match value { #pattern }))
+            (
+                quote!(match value { #pattern }),
+                quote!(match value { #pattern }),
+            )
         };
         let source_name = field
             .name
@@ -138,7 +150,8 @@ fn expand_v4(declaration: TypeDeclarationIr, context: &ExpansionContext) -> syn:
             .map(ToString::to_string)
             .unwrap_or_else(|| index.to_string());
         let visibility = v4_visibility(&field.visibility, &facade, field.span);
-        let expression = super::expression_codegen::type_expression(&field.ty, &environment, &facade);
+        let expression =
+            super::expression_codegen::type_expression(&field.ty, &environment, &facade);
         field_functions.push(quote! {
             #(#cfg)*
             fn #get(value: &Self) -> & #ty { #getter_body }
@@ -157,12 +170,12 @@ fn expand_v4(declaration: TypeDeclarationIr, context: &ExpansionContext) -> syn:
         } else {
             TokenStream::new()
         };
-        let thread_safe_dynamic = if constructible && declaration.generics.params.is_empty() && !declaration.local_only
-        {
-            quote!(.with_thread_safe_dynamic(#adapter))
-        } else {
-            TokenStream::new()
-        };
+        let thread_safe_dynamic =
+            if constructible && declaration.generics.params.is_empty() && !declaration.local_only {
+                quote!(.with_thread_safe_dynamic(#adapter))
+            } else {
+                TokenStream::new()
+            };
         let concrete_type = if supports_reflection(&field.ty, &owner_name) && cfg.is_empty() {
             quote!(.with_concrete_type::<#ty>())
         } else {
@@ -213,10 +226,16 @@ fn expand_v4(declaration: TypeDeclarationIr, context: &ExpansionContext) -> syn:
     let kind = quote!(#facade::__private::codegen_v4::expression::TypeDefinitionKind::Struct(#struct_kind));
     let type_definition_ident = format_ident!("__qubit_reflect_type_definition");
     let definition_fn = format_ident!("{}_definition_registration", module);
-    let generic_definition =
-        super::expression_codegen::generic_definition(&declaration.generics, declaration.span, &facade);
-    let generic_arguments =
-        super::expression_codegen::generic_arguments(&declaration.generics, &type_definition_ident, &facade);
+    let generic_definition = super::expression_codegen::generic_definition(
+        &declaration.generics,
+        declaration.span,
+        &facade,
+    );
+    let generic_arguments = super::expression_codegen::generic_arguments(
+        &declaration.generics,
+        &type_definition_ident,
+        &facade,
+    );
     let type_definition_and_arguments = if declaration.generics.params.is_empty() {
         let rust_name = name.to_string();
         quote!({
@@ -336,7 +355,9 @@ pub(super) fn supports_construction(ty: &crate::ir::TypeIr, owner_name: &str) ->
     }
     match &ty.kind {
         TypeKindIr::Path(path) if path.qualified_self.is_none() => !path.segments.is_empty(),
-        TypeKindIr::Tuple(values) => values.iter().all(|value| supports_construction(value, owner_name)),
+        TypeKindIr::Tuple(values) => values
+            .iter()
+            .all(|value| supports_construction(value, owner_name)),
         TypeKindIr::Array { element, .. } => supports_construction(element, owner_name),
         _ => false,
     }
@@ -408,7 +429,9 @@ pub(super) fn supports_reflection(ty: &crate::ir::TypeIr, owner_name: &str) -> b
     }
     match &ty.kind {
         TypeKindIr::Path(path) if path.qualified_self.is_none() => !path.segments.is_empty(),
-        TypeKindIr::Tuple(values) => values.iter().all(|value| supports_reflection(value, owner_name)),
+        TypeKindIr::Tuple(values) => values
+            .iter()
+            .all(|value| supports_reflection(value, owner_name)),
         TypeKindIr::Array { element, .. } => supports_reflection(element, owner_name),
         _ => false,
     }
@@ -434,23 +457,29 @@ fn contains_recursive_owner_type(ty: &crate::ir::TypeIr, owner_name: &str) -> bo
                     .segments
                     .last()
                     .is_some_and(|segment| segment.name == owner_name || segment.name == "Self")
-                || path.segments.iter().any(|segment| match &segment.arguments {
-                    PathArgumentsIr::AngleBracketed(arguments) => arguments.iter().any(|argument| match argument {
-                        PathArgumentIr::Type(nested) | PathArgumentIr::AssociatedType { ty: nested, .. } => {
-                            contains_recursive_owner_type(nested, owner_name)
+                || path
+                    .segments
+                    .iter()
+                    .any(|segment| match &segment.arguments {
+                        PathArgumentsIr::AngleBracketed(arguments) => {
+                            arguments.iter().any(|argument| match argument {
+                                PathArgumentIr::Type(nested)
+                                | PathArgumentIr::AssociatedType { ty: nested, .. } => {
+                                    contains_recursive_owner_type(nested, owner_name)
+                                }
+                                _ => false,
+                            })
                         }
-                        _ => false,
-                    }),
-                    PathArgumentsIr::Parenthesized { inputs, output } => {
-                        inputs
-                            .iter()
-                            .any(|input| contains_recursive_owner_type(input, owner_name))
-                            || output
-                                .as_ref()
-                                .is_some_and(|output| contains_recursive_owner_type(output, owner_name))
-                    }
-                    PathArgumentsIr::None => false,
-                })
+                        PathArgumentsIr::Parenthesized { inputs, output } => {
+                            inputs
+                                .iter()
+                                .any(|input| contains_recursive_owner_type(input, owner_name))
+                                || output.as_ref().is_some_and(|output| {
+                                    contains_recursive_owner_type(output, owner_name)
+                                })
+                        }
+                        PathArgumentsIr::None => false,
+                    })
         }
         TypeKindIr::Reference { element, .. }
         | TypeKindIr::Slice(element)
@@ -478,8 +507,8 @@ fn contains_recursive_owner_type(ty: &crate::ir::TypeIr, owner_name: &str) -> bo
 /// - `declaration`: Struct declaration whose retained source fields are
 ///   checked.
 fn has_skipped_source_field(declaration: &TypeDeclarationIr) -> bool {
-    let input: syn::DeriveInput =
-        syn::parse2(declaration.retained_tokens.clone()).expect("the parser retains a valid struct declaration");
+    let input: syn::DeriveInput = syn::parse2(declaration.retained_tokens.clone())
+        .expect("the parser retains a valid struct declaration");
     let syn::Data::Struct(data) = input.data else {
         return false;
     };
@@ -487,7 +516,9 @@ fn has_skipped_source_field(declaration: &TypeDeclarationIr) -> bool {
         field.attrs.iter().any(|attribute| {
             attribute.path().is_ident("reflect")
                 && attribute
-                    .parse_args_with(syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated)
+                    .parse_args_with(
+                        syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated,
+                    )
                     .is_ok_and(|items| items.iter().any(|item| item.path().is_ident("skip")))
         })
     })
@@ -526,8 +557,14 @@ fn struct_provider(
                 .any(|attribute| attribute.name == HelperName::Skip)
         })
         .collect();
-    let (local_functions, local_provider) =
-        struct_provider_mode(declaration, facade, &fields, "local", quote!(Local), fingerprint);
+    let (local_functions, local_provider) = struct_provider_mode(
+        declaration,
+        facade,
+        &fields,
+        "local",
+        quote!(Local),
+        fingerprint,
+    );
     let (thread_safe_functions, thread_safe_provider) =
         if declaration.generics.params.is_empty() && !declaration.local_only {
             struct_provider_mode(
@@ -636,7 +673,11 @@ fn struct_provider_mode(
 /// - `visibility`: Parsed source visibility to encode.
 /// - `facade`: Runtime facade path used in the generated expression.
 /// - `span`: Source location used for generated syntax.
-pub(super) fn v4_visibility(visibility: &VisibilityIr, facade: &TokenStream, span: Span) -> TokenStream {
+pub(super) fn v4_visibility(
+    visibility: &VisibilityIr,
+    facade: &TokenStream,
+    span: Span,
+) -> TokenStream {
     match visibility {
         VisibilityIr::Public => quote!(#facade::__private::codegen_v4::access::Visibility::Public),
         VisibilityIr::Crate => quote!(#facade::__private::codegen_v4::access::Visibility::Crate),
@@ -704,7 +745,10 @@ mod tests {
         );
         assert!(generated.contains("with_local_dynamic"));
         assert!(!generated.contains("with_thread_safe_dynamic"));
-        assert!(!generated.contains("\"skipped\""), "skipped fields produce no metadata");
+        assert!(
+            !generated.contains("\"skipped\""),
+            "skipped fields produce no metadata"
+        );
         for forbidden in [
             "TypeId",
             "TypeIdentity",
@@ -743,8 +787,9 @@ mod tests {
                 false,
             ),
         ] {
-            let parsed = parse_and_validate_declaration(MacroKind::Derive, TokenStream::new(), source)
-                .expect("the struct fixture should parse");
+            let parsed =
+                parse_and_validate_declaration(MacroKind::Derive, TokenStream::new(), source)
+                    .expect("the struct fixture should parse");
             let DeclarationIr::Type(declaration) = parsed.declaration else {
                 panic!("the fixture should be a struct");
             };
@@ -800,13 +845,16 @@ mod tests {
         let DeclarationIr::Type(declaration) = parsed.declaration else {
             panic!("the fixture should be a struct");
         };
-        let generated = expand(declaration, &ExpansionContext::for_tests()).expect("the struct should expand");
+        let generated =
+            expand(declaration, &ExpansionContext::for_tests()).expect("the struct should expand");
         let file = syn::parse2::<syn::File>(generated).expect("generated struct tokens must parse");
         let implementation = file
             .items
             .iter()
             .find_map(|item| match item {
-                syn::Item::Impl(implementation) if implementation.trait_.is_none() => Some(implementation),
+                syn::Item::Impl(implementation) if implementation.trait_.is_none() => {
+                    Some(implementation)
+                }
                 _ => None,
             })
             .expect("the expansion should contain an inherent helper impl");
@@ -826,7 +874,9 @@ mod tests {
             "__qubit_reflect_v4_update_local_",
         ] {
             assert!(
-                method_names.iter().any(|name| name.starts_with(expected_prefix)),
+                method_names
+                    .iter()
+                    .any(|name| name.starts_with(expected_prefix)),
                 "inherent helper impl must declare `{expected_prefix}…`: {method_names:?}"
             );
         }

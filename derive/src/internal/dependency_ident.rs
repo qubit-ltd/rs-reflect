@@ -23,7 +23,8 @@
 /// Returns a syntax error when the alias cannot be represented as an
 /// identifier.
 pub(crate) fn dependency_ident(name: &str) -> syn::Result<proc_macro2::Ident> {
-    syn::parse_str::<proc_macro2::Ident>(name).or_else(|_| syn::parse_str::<proc_macro2::Ident>(&format!("r#{name}")))
+    syn::parse_str::<proc_macro2::Ident>(name)
+        .or_else(|_| syn::parse_str::<proc_macro2::Ident>(&format!("r#{name}")))
 }
 
 #[cfg(test)]

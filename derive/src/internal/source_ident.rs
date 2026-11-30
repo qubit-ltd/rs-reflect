@@ -40,8 +40,8 @@ mod tests {
         for name in ["T", "r#type", "r#const"] {
             let identifier = source_ident(name, proc_macro2::Span::call_site());
             assert_eq!(identifier.to_string(), name);
-            let parsed: syn::Ident =
-                syn::parse_str(&identifier.to_string()).expect("rebuilt identifier parses as source syntax");
+            let parsed: syn::Ident = syn::parse_str(&identifier.to_string())
+                .expect("rebuilt identifier parses as source syntax");
             assert_eq!(parsed.to_string(), name);
         }
     }

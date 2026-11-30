@@ -189,7 +189,10 @@ pub(super) fn default_methods_provider(
     declaration_start.line.hash(&mut macro_hash);
     declaration_start.column.hash(&mut macro_hash);
     retained.to_token_stream().to_string().hash(&mut macro_hash);
-    let exported_callsite_macro = format_ident!("__qubit_reflect_trait_defaults_{:016x}", macro_hash.finish(),);
+    let exported_callsite_macro = format_ident!(
+        "__qubit_reflect_trait_defaults_{:016x}",
+        macro_hash.finish(),
+    );
     let callsite_macro = format_ident!("{}_CALLSITE", provider);
     // The callsite macro forwards the concrete lifetime arguments written in
     // the impl's trait path, so lifetime-generic applications can use the
@@ -381,7 +384,8 @@ fn emit_default_method(
     let plan = crate::expand::invocation::analysis::analyze_method(method, method_context)
         .expect("validated trait method analysis is infallible");
     if !plan.is_executable() || !method.generics.params.is_empty() {
-        let reasons = crate::expand::invocation::emit::emit_unavailable_reasons(&plan, expansion_context);
+        let reasons =
+            crate::expand::invocation::emit::emit_unavailable_reasons(&plan, expansion_context);
         let availability = quote!(.with_unavailable(#reasons));
         let overridden_name = LitStr::new(&method.name.to_string(), method.span);
         return Some(quote! {
@@ -402,7 +406,9 @@ fn emit_default_method(
     let arguments = method
         .parameters
         .iter()
-        .map(|parameter| crate::expand::invocation::emit::argument_binding(parameter, facade, &mode))
+        .map(|parameter| {
+            crate::expand::invocation::emit::argument_binding(parameter, facade, &mode)
+        })
         .collect::<Vec<_>>();
     let call_arguments = method
         .parameters
@@ -476,12 +482,14 @@ fn emit_default_method(
     )
     .collect::<Vec<_>>();
     let optional_borrow_origin =
-        crate::expand::invocation::analysis::optional_shared_borrow_origin(method).map(|origin| match origin {
-            crate::expand::invocation::analysis::OptionalBorrowOrigin::Receiver => {
-                quote!(#codegen::invoke::BorrowOrigin::Receiver)
-            }
-            crate::expand::invocation::analysis::OptionalBorrowOrigin::Parameter(index) => {
-                quote!(#codegen::invoke::BorrowOrigin::Parameter(#index))
+        crate::expand::invocation::analysis::optional_shared_borrow_origin(method).map(|origin| {
+            match origin {
+                crate::expand::invocation::analysis::OptionalBorrowOrigin::Receiver => {
+                    quote!(#codegen::invoke::BorrowOrigin::Receiver)
+                }
+                crate::expand::invocation::analysis::OptionalBorrowOrigin::Parameter(index) => {
+                    quote!(#codegen::invoke::BorrowOrigin::Parameter(#index))
+                }
             }
         });
     let output = match (&method.qualifiers.is_async, &method.return_type) {
@@ -550,7 +558,11 @@ fn emit_default_method(
     let adapter_path = quote!(<#adapter #target_generic_arguments>::invoke);
     let helper_generics = quote!(<#(#helper_generic_parameters),*>);
     let adapter_constructor = if let Some(mutable) = pinned_receiver_mutable {
-        let constructor = if mutable { quote!(mutable) } else { quote!(shared) };
+        let constructor = if mutable {
+            quote!(mutable)
+        } else {
+            quote!(shared)
+        };
         quote!(#codegen::invoke::PinnedFunctionInvocationAdapter::<#mode, __QubitReflectTarget>::#constructor(#adapter_path))
     } else {
         quote!(#codegen::invoke::FunctionInvocationAdapter::<#mode>::new(#adapter_path))
@@ -565,7 +577,10 @@ fn emit_default_method(
     let thread_safe = if thread_safe_supported {
         let provider_name = spec_provider.to_string();
         let trait_provider = provider_name.trim_end_matches("_SPEC");
-        let eligibility = format_ident!("{}_DEFAULT_METHODS_THREAD_SAFE_VALUE_ELIGIBILITY", trait_provider,);
+        let eligibility = format_ident!(
+            "{}_DEFAULT_METHODS_THREAD_SAFE_VALUE_ELIGIBILITY",
+            trait_provider,
+        );
         thread_safe_default_adapter(
             method,
             index,
@@ -645,15 +660,16 @@ fn emit_default_method(
 ///
 /// - `method`: Method whose receiver, arguments, and result are inspected.
 /// - `trait_type_parameters`: Names of the enclosing trait's type parameters.
-fn method_uses_unproven_associated_type(method: &MethodIr, trait_type_parameters: &[String]) -> bool {
-    method
-        .receiver
-        .as_ref()
-        .is_some_and(|receiver| type_uses_unproven_associated_type(&receiver.ty, trait_type_parameters))
-        || method
-            .parameters
-            .iter()
-            .any(|parameter| type_uses_unproven_associated_type(&parameter.ty, trait_type_parameters))
+fn method_uses_unproven_associated_type(
+    method: &MethodIr,
+    trait_type_parameters: &[String],
+) -> bool {
+    method.receiver.as_ref().is_some_and(|receiver| {
+        type_uses_unproven_associated_type(&receiver.ty, trait_type_parameters)
+    }) || method
+        .parameters
+        .iter()
+        .any(|parameter| type_uses_unproven_associated_type(&parameter.ty, trait_type_parameters))
         || matches!(
             &method.return_type,
             ReturnTypeIr::Type(ty) if type_uses_unproven_associated_type(ty, trait_type_parameters)
@@ -670,44 +686,58 @@ fn type_uses_unproven_associated_type(ty: &TypeIr, trait_type_parameters: &[Stri
     match &ty.kind {
         TypeKindIr::Path(path) => {
             path_uses_unproven_associated_type(path, trait_type_parameters)
-                || path.segments.iter().any(|segment| match &segment.arguments {
-                    PathArgumentsIr::None => false,
-                    PathArgumentsIr::AngleBracketed(arguments) => arguments.iter().any(|argument| match argument {
-                        PathArgumentIr::Type(ty) | PathArgumentIr::AssociatedType { ty, .. } => {
-                            type_uses_unproven_associated_type(ty, trait_type_parameters)
+                || path
+                    .segments
+                    .iter()
+                    .any(|segment| match &segment.arguments {
+                        PathArgumentsIr::None => false,
+                        PathArgumentsIr::AngleBracketed(arguments) => {
+                            arguments.iter().any(|argument| match argument {
+                                PathArgumentIr::Type(ty)
+                                | PathArgumentIr::AssociatedType { ty, .. } => {
+                                    type_uses_unproven_associated_type(ty, trait_type_parameters)
+                                }
+                                PathArgumentIr::Constraint { bounds, .. } => {
+                                    bounds.iter().any(|bound| {
+                                        bound_uses_unproven_associated_type(
+                                            bound,
+                                            trait_type_parameters,
+                                        )
+                                    })
+                                }
+                                PathArgumentIr::Lifetime(_)
+                                | PathArgumentIr::Const(_)
+                                | PathArgumentIr::AssociatedConst { .. }
+                                | PathArgumentIr::Other(_) => false,
+                            })
                         }
-                        PathArgumentIr::Constraint { bounds, .. } => bounds
-                            .iter()
-                            .any(|bound| bound_uses_unproven_associated_type(bound, trait_type_parameters)),
-                        PathArgumentIr::Lifetime(_)
-                        | PathArgumentIr::Const(_)
-                        | PathArgumentIr::AssociatedConst { .. }
-                        | PathArgumentIr::Other(_) => false,
-                    }),
-                    PathArgumentsIr::Parenthesized { inputs, output } => {
-                        inputs
-                            .iter()
-                            .any(|ty| type_uses_unproven_associated_type(ty, trait_type_parameters))
-                            || output
-                                .as_ref()
-                                .is_some_and(|ty| type_uses_unproven_associated_type(ty, trait_type_parameters))
-                    }
-                })
+                        PathArgumentsIr::Parenthesized { inputs, output } => {
+                            inputs.iter().any(|ty| {
+                                type_uses_unproven_associated_type(ty, trait_type_parameters)
+                            }) || output.as_ref().is_some_and(|ty| {
+                                type_uses_unproven_associated_type(ty, trait_type_parameters)
+                            })
+                        }
+                    })
         }
-        TypeKindIr::Reference { element, .. } | TypeKindIr::Slice(element) | TypeKindIr::Pointer { element, .. } => {
+        TypeKindIr::Reference { element, .. }
+        | TypeKindIr::Slice(element)
+        | TypeKindIr::Pointer { element, .. } => {
             type_uses_unproven_associated_type(element, trait_type_parameters)
         }
         TypeKindIr::Tuple(elements) => elements
             .iter()
             .any(|element| type_uses_unproven_associated_type(element, trait_type_parameters)),
-        TypeKindIr::Array { element, .. } => type_uses_unproven_associated_type(element, trait_type_parameters),
+        TypeKindIr::Array { element, .. } => {
+            type_uses_unproven_associated_type(element, trait_type_parameters)
+        }
         TypeKindIr::BareFunction { inputs, output, .. } => {
             inputs
                 .iter()
                 .any(|input| type_uses_unproven_associated_type(input, trait_type_parameters))
-                || output
-                    .as_ref()
-                    .is_some_and(|output| type_uses_unproven_associated_type(output, trait_type_parameters))
+                || output.as_ref().is_some_and(|output| {
+                    type_uses_unproven_associated_type(output, trait_type_parameters)
+                })
         }
         TypeKindIr::TraitObject { bounds, .. } | TypeKindIr::ImplTrait { bounds } => bounds
             .iter()
@@ -735,29 +765,34 @@ fn path_uses_unproven_associated_type(path: &PathIr, trait_type_parameters: &[St
     });
     direct_projection
         || qualified_projection
-        || path.segments.iter().any(|segment| match &segment.arguments {
-            PathArgumentsIr::None => false,
-            PathArgumentsIr::AngleBracketed(arguments) => arguments.iter().any(|argument| match argument {
-                PathArgumentIr::Type(ty) | PathArgumentIr::AssociatedType { ty, .. } => {
-                    type_uses_unproven_associated_type(ty, trait_type_parameters)
+        || path
+            .segments
+            .iter()
+            .any(|segment| match &segment.arguments {
+                PathArgumentsIr::None => false,
+                PathArgumentsIr::AngleBracketed(arguments) => {
+                    arguments.iter().any(|argument| match argument {
+                        PathArgumentIr::Type(ty) | PathArgumentIr::AssociatedType { ty, .. } => {
+                            type_uses_unproven_associated_type(ty, trait_type_parameters)
+                        }
+                        PathArgumentIr::Constraint { bounds, .. } => bounds.iter().any(|bound| {
+                            bound_uses_unproven_associated_type(bound, trait_type_parameters)
+                        }),
+                        PathArgumentIr::Lifetime(_)
+                        | PathArgumentIr::Const(_)
+                        | PathArgumentIr::AssociatedConst { .. }
+                        | PathArgumentIr::Other(_) => false,
+                    })
                 }
-                PathArgumentIr::Constraint { bounds, .. } => bounds
-                    .iter()
-                    .any(|bound| bound_uses_unproven_associated_type(bound, trait_type_parameters)),
-                PathArgumentIr::Lifetime(_)
-                | PathArgumentIr::Const(_)
-                | PathArgumentIr::AssociatedConst { .. }
-                | PathArgumentIr::Other(_) => false,
-            }),
-            PathArgumentsIr::Parenthesized { inputs, output } => {
-                inputs
-                    .iter()
-                    .any(|ty| type_uses_unproven_associated_type(ty, trait_type_parameters))
-                    || output
-                        .as_ref()
-                        .is_some_and(|ty| type_uses_unproven_associated_type(ty, trait_type_parameters))
-            }
-        })
+                PathArgumentsIr::Parenthesized { inputs, output } => {
+                    inputs
+                        .iter()
+                        .any(|ty| type_uses_unproven_associated_type(ty, trait_type_parameters))
+                        || output.as_ref().is_some_and(|ty| {
+                            type_uses_unproven_associated_type(ty, trait_type_parameters)
+                        })
+                }
+            })
 }
 
 /// Reports whether a nested type expression mentions an enclosing trait
@@ -772,42 +807,50 @@ fn type_references_trait_parameter(ty: &TypeIr, trait_type_parameters: &[String]
         TypeKindIr::Path(path) => {
             path.qualified_self.as_ref().is_some_and(|qualified_self| {
                 type_references_trait_parameter(&qualified_self.ty, trait_type_parameters)
+            }) || path.segments.first().is_some_and(|segment| {
+                is_trait_type_parameter(&segment.name, trait_type_parameters)
             }) || path
                 .segments
-                .first()
-                .is_some_and(|segment| is_trait_type_parameter(&segment.name, trait_type_parameters))
-                || path.segments.iter().any(|segment| match &segment.arguments {
+                .iter()
+                .any(|segment| match &segment.arguments {
                     PathArgumentsIr::None => false,
-                    PathArgumentsIr::AngleBracketed(arguments) => arguments.iter().any(|argument| match argument {
-                        PathArgumentIr::Type(ty) | PathArgumentIr::AssociatedType { ty, .. } => {
-                            type_references_trait_parameter(ty, trait_type_parameters)
-                        }
-                        _ => false,
-                    }),
+                    PathArgumentsIr::AngleBracketed(arguments) => {
+                        arguments.iter().any(|argument| match argument {
+                            PathArgumentIr::Type(ty)
+                            | PathArgumentIr::AssociatedType { ty, .. } => {
+                                type_references_trait_parameter(ty, trait_type_parameters)
+                            }
+                            _ => false,
+                        })
+                    }
                     PathArgumentsIr::Parenthesized { inputs, output } => {
                         inputs
                             .iter()
                             .any(|ty| type_references_trait_parameter(ty, trait_type_parameters))
-                            || output
-                                .as_ref()
-                                .is_some_and(|ty| type_references_trait_parameter(ty, trait_type_parameters))
+                            || output.as_ref().is_some_and(|ty| {
+                                type_references_trait_parameter(ty, trait_type_parameters)
+                            })
                     }
                 })
         }
-        TypeKindIr::Reference { element, .. } | TypeKindIr::Slice(element) | TypeKindIr::Pointer { element, .. } => {
+        TypeKindIr::Reference { element, .. }
+        | TypeKindIr::Slice(element)
+        | TypeKindIr::Pointer { element, .. } => {
             type_references_trait_parameter(element, trait_type_parameters)
         }
         TypeKindIr::Tuple(elements) => elements
             .iter()
             .any(|element| type_references_trait_parameter(element, trait_type_parameters)),
-        TypeKindIr::Array { element, .. } => type_references_trait_parameter(element, trait_type_parameters),
+        TypeKindIr::Array { element, .. } => {
+            type_references_trait_parameter(element, trait_type_parameters)
+        }
         TypeKindIr::BareFunction { inputs, output, .. } => {
             inputs
                 .iter()
                 .any(|input| type_references_trait_parameter(input, trait_type_parameters))
-                || output
-                    .as_ref()
-                    .is_some_and(|output| type_references_trait_parameter(output, trait_type_parameters))
+                || output.as_ref().is_some_and(|output| {
+                    type_references_trait_parameter(output, trait_type_parameters)
+                })
         }
         TypeKindIr::TraitObject { bounds, .. } | TypeKindIr::ImplTrait { bounds } => bounds
             .iter()
@@ -822,9 +865,14 @@ fn type_references_trait_parameter(ty: &TypeIr, trait_type_parameters: &[String]
 ///
 /// - `bound`: Parsed trait or lifetime bound to inspect.
 /// - `trait_type_parameters`: Names of the enclosing trait's type parameters.
-fn bound_uses_unproven_associated_type(bound: &GenericBoundIr, trait_type_parameters: &[String]) -> bool {
+fn bound_uses_unproven_associated_type(
+    bound: &GenericBoundIr,
+    trait_type_parameters: &[String],
+) -> bool {
     match bound {
-        GenericBoundIr::Trait { path, .. } => path_uses_unproven_associated_type(path, trait_type_parameters),
+        GenericBoundIr::Trait { path, .. } => {
+            path_uses_unproven_associated_type(path, trait_type_parameters)
+        }
         GenericBoundIr::Lifetime(_) | GenericBoundIr::Other(_) => false,
     }
 }
@@ -836,7 +884,10 @@ fn bound_uses_unproven_associated_type(bound: &GenericBoundIr, trait_type_parame
 /// - `name`: Path segment identifier to compare.
 /// - `trait_type_parameters`: Names of the enclosing trait's type parameters.
 fn is_trait_type_parameter(name: &str, trait_type_parameters: &[String]) -> bool {
-    name == "Self" || trait_type_parameters.iter().any(|parameter| parameter == name)
+    name == "Self"
+        || trait_type_parameters
+            .iter()
+            .any(|parameter| parameter == name)
 }
 
 /// Builds a thread-safe adapter when the default method has a supported shape.
@@ -863,7 +914,9 @@ fn thread_safe_default_adapter(
         || method.qualifiers.is_unsafe
         || !method.generics.params.is_empty()
         || crate::expand::invocation::analysis::is_optional_borrow_return(&method.return_type)
-        || crate::expand::invocation::analysis::return_contains_non_static_lifetime(&method.return_type)
+        || crate::expand::invocation::analysis::return_contains_non_static_lifetime(
+            &method.return_type,
+        )
         || method.parameters.iter().any(|parameter| {
             !crate::expand::invocation::analysis::supports_invocation_parameter(&parameter.ty)
                 || type_mentions_self(&parameter.ty.tokens)
@@ -890,9 +943,9 @@ fn thread_safe_default_adapter(
     let receiver_kind = match method.receiver.as_ref() {
         None => None,
         Some(receiver) => match receiver.kind {
-            ReceiverKindIr::Value | ReceiverKindIr::SharedReference | ReceiverKindIr::MutableReference => {
-                Some(receiver.kind)
-            }
+            ReceiverKindIr::Value
+            | ReceiverKindIr::SharedReference
+            | ReceiverKindIr::MutableReference => Some(receiver.kind),
             ReceiverKindIr::Typed => return None,
         },
     };
@@ -1004,7 +1057,9 @@ fn thread_safe_default_adapter(
                 quote!(#element_type: #codegen::value::ValueForRef<#value_mode>,)
             }
             TypeKindIr::Reference {
-                mutable: true, element, ..
+                mutable: true,
+                element,
+                ..
             } => {
                 let element_type = &element.tokens;
                 quote!(#element_type: #codegen::value::ValueForMut<#value_mode>,)

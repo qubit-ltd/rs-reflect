@@ -86,7 +86,9 @@ impl Parse for TraitMacroArguments {
 /// # Errors
 ///
 /// Returns a syntax diagnostic if any trait helper argument is malformed.
-pub(super) fn parse_trait_arguments(tokens: TokenStream) -> SynResult<(TokenStream, Vec<TraitSupertraitBindingIr>)> {
+pub(super) fn parse_trait_arguments(
+    tokens: TokenStream,
+) -> SynResult<(TokenStream, Vec<TraitSupertraitBindingIr>)> {
     if tokens.is_empty() {
         return Ok((TokenStream::new(), Vec::new()));
     }

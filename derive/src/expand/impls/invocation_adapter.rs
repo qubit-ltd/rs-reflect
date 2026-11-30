@@ -49,10 +49,14 @@ pub(super) fn thread_safe_definition(
         || method.qualifiers.is_unsafe
         || !method.generics.params.is_empty()
         || crate::expand::invocation::analysis::is_optional_borrow_return(&method.return_type)
-        || crate::expand::invocation::analysis::return_contains_non_static_lifetime(&method.return_type)
+        || crate::expand::invocation::analysis::return_contains_non_static_lifetime(
+            &method.return_type,
+        )
         || method.parameters.iter().any(|parameter| {
-            matches!(parameter.ty.kind, TypeKindIr::Reference { mutable: true, .. })
-                || contains_self_type(&parameter.ty)
+            matches!(
+                parameter.ty.kind,
+                TypeKindIr::Reference { mutable: true, .. }
+            ) || contains_self_type(&parameter.ty)
         })
     {
         return None;
@@ -107,7 +111,10 @@ pub(super) fn thread_safe_definition(
         .enumerate()
         .map(|(position, (parameter, associated_argument))| {
             let name = format_ident!("__qubit_reflect_call_argument_{position}");
-            if matches!(parameter.ty.kind, TypeKindIr::Reference { mutable: false, .. }) {
+            if matches!(
+                parameter.ty.kind,
+                TypeKindIr::Reference { mutable: false, .. }
+            ) {
                 quote!(#name: &Self::#associated_argument)
             } else {
                 quote!(#name: Self::#associated_argument)
@@ -118,7 +125,10 @@ pub(super) fn thread_safe_definition(
         .iter()
         .zip(&method.parameters)
         .map(|(associated_argument, parameter)| {
-            if matches!(parameter.ty.kind, TypeKindIr::Reference { mutable: false, .. }) {
+            if matches!(
+                parameter.ty.kind,
+                TypeKindIr::Reference { mutable: false, .. }
+            ) {
                 quote!(type #associated_argument: ?Sized;)
             } else {
                 quote!(type #associated_argument;)
@@ -167,7 +177,9 @@ pub(super) fn thread_safe_definition(
     let adapter_arguments = (0..method.parameters.len())
         .map(|position| format_ident!("__qubit_reflect_argument_{position}"))
         .collect::<Vec<_>>();
-    let return_tokens = return_type.as_ref().map_or_else(|| quote!(()), |ty| quote!(#ty));
+    let return_tokens = return_type
+        .as_ref()
+        .map_or_else(|| quote!(()), |ty| quote!(#ty));
     let call_trait_receiver = match receiver_kind {
         Some(ReceiverKindIr::Value) => quote!(self),
         Some(ReceiverKindIr::SharedReference) => quote!(&self),
@@ -229,7 +241,8 @@ pub(super) fn thread_safe_definition(
         None => quote!(),
         Some(ReceiverKindIr::Typed) => unreachable!(),
     };
-    let receiver_bound = (!receiver_bound.is_empty()).then(|| quote!(T: #receiver_bound + 'static,));
+    let receiver_bound =
+        (!receiver_bound.is_empty()).then(|| quote!(T: #receiver_bound + 'static,));
     let parameter_bounds = method
         .parameters
         .iter()
@@ -385,8 +398,13 @@ pub(super) fn definition(
 ///
 /// Returns the stable static identifier used by both code generation phases.
 #[must_use]
-pub(super) fn specialization_descriptor_name(method_index: usize, specialization_index: usize) -> Ident {
-    format_ident!("__QUBIT_REFLECT_GENERIC_SPECIALIZATION_ADAPTER_{method_index}_{specialization_index}")
+pub(super) fn specialization_descriptor_name(
+    method_index: usize,
+    specialization_index: usize,
+) -> Ident {
+    format_ident!(
+        "__QUBIT_REFLECT_GENERIC_SPECIALIZATION_ADAPTER_{method_index}_{specialization_index}"
+    )
 }
 
 /// Builds one mode-specific adapter after analyzing its invocation contract.
@@ -416,7 +434,8 @@ fn definition_for_call(
     generic_arguments: &[TokenStream],
     specialization_index: Option<usize>,
 ) -> Option<TokenStream> {
-    let adapter_suffix = specialization_index.map_or_else(|| index.to_string(), |value| format!("{index}_{value}"));
+    let adapter_suffix =
+        specialization_index.map_or_else(|| index.to_string(), |value| format!("{index}_{value}"));
     let descriptor_name = specialization_index.map_or_else(
         || format_ident!("__QUBIT_REFLECT_INVOCATION_ADAPTER_{index}"),
         |value| specialization_descriptor_name(index, value),
@@ -426,10 +445,12 @@ fn definition_for_call(
         .receiver
         .as_ref()
         .and_then(|receiver| typed_extension_receiver_type(receiver, target));
-    let mut method_context = crate::expand::invocation::analysis::MethodContext::implementation(target);
+    let mut method_context =
+        crate::expand::invocation::analysis::MethodContext::implementation(target);
     method_context.extension_receiver = typed_extension_receiver.clone();
-    let invocation_plan = crate::expand::invocation::analysis::analyze_method(method, method_context)
-        .expect("validated method analysis is infallible");
+    let invocation_plan =
+        crate::expand::invocation::analysis::analyze_method(method, method_context)
+            .expect("validated method analysis is infallible");
     debug_assert_eq!(invocation_plan.parameter_count(), method.parameters.len());
     let typed_owned_receiver = invocation_plan.owned_receiver_type().cloned();
     let typed_extension_receiver = invocation_plan.extension_receiver_type().cloned();
@@ -448,7 +469,9 @@ fn definition_for_call(
             let argument_bindings: Vec<_> = method
                 .parameters
                 .iter()
-                .map(|parameter| crate::expand::invocation::emit::argument_binding(parameter, facade, &mode))
+                .map(|parameter| {
+                    crate::expand::invocation::emit::argument_binding(parameter, facade, &mode)
+                })
                 .collect();
             let call_arguments: Vec<_> = method
                 .parameters
@@ -602,7 +625,9 @@ fn definition_for_call(
     let argument_bindings: Vec<_> = method
         .parameters
         .iter()
-        .map(|parameter| crate::expand::invocation::emit::argument_binding(parameter, facade, &mode))
+        .map(|parameter| {
+            crate::expand::invocation::emit::argument_binding(parameter, facade, &mode)
+        })
         .collect();
     let call_arguments: Vec<_> = method
         .parameters
@@ -646,12 +671,14 @@ fn definition_for_call(
     )
     .collect();
     let optional_borrow_origin =
-        crate::expand::invocation::analysis::optional_shared_borrow_origin(method).map(|origin| match origin {
-            crate::expand::invocation::analysis::OptionalBorrowOrigin::Receiver => {
-                quote!(#facade::__private::codegen_v4::invoke::BorrowOrigin::Receiver)
-            }
-            crate::expand::invocation::analysis::OptionalBorrowOrigin::Parameter(index) => {
-                quote!(#facade::__private::codegen_v4::invoke::BorrowOrigin::Parameter(#index))
+        crate::expand::invocation::analysis::optional_shared_borrow_origin(method).map(|origin| {
+            match origin {
+                crate::expand::invocation::analysis::OptionalBorrowOrigin::Receiver => {
+                    quote!(#facade::__private::codegen_v4::invoke::BorrowOrigin::Receiver)
+                }
+                crate::expand::invocation::analysis::OptionalBorrowOrigin::Parameter(index) => {
+                    quote!(#facade::__private::codegen_v4::invoke::BorrowOrigin::Parameter(#index))
+                }
             }
         });
     let output = match (method.qualifiers.is_async, &method.return_type) {

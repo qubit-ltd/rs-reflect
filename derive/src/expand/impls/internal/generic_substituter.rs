@@ -46,7 +46,8 @@ pub(in crate::expand::impls) fn substitute_type_syntax(
     tokens: &TokenStream,
     replacements: &[(Ident, TokenStream)],
 ) -> TokenStream {
-    let mut ty: Type = parse2(tokens.clone()).expect("validated specialization target must remain valid type syntax");
+    let mut ty: Type = parse2(tokens.clone())
+        .expect("validated specialization target must remain valid type syntax");
     GenericSubstituter { replacements }.visit_type_mut(&mut ty);
     ty.into_token_stream()
 }
@@ -220,13 +221,17 @@ mod tests {
     fn test_substitute_type_syntax_preserves_absolute_paths() {
         let cases = [
             (quote!(::T), quote!(::T)),
-            (quote!(::module::Wrapper<T, N>), quote!(::module::Wrapper<Vec<u8>, 4>)),
+            (
+                quote!(::module::Wrapper<T, N>),
+                quote!(::module::Wrapper<Vec<u8>, 4>),
+            ),
         ];
 
         for (input, expected) in cases {
             let actual: Type = parse2(substitute_type_syntax(&input, &replacements()))
                 .expect("substitution must retain valid type syntax");
-            let expected: Type = parse2(expected).expect("the expected result must be valid type syntax");
+            let expected: Type =
+                parse2(expected).expect("the expected result must be valid type syntax");
             assert_eq!(actual, expected, "input: {input}");
         }
     }
@@ -248,14 +253,20 @@ mod tests {
 
     #[test]
     fn test_substitute_type_syntax_retains_absolute_replacement_roots() {
-        let replacements = [(Ident::new("T", Span::call_site()), quote!(::std::vec::Vec<u8>))];
+        let replacements = [(
+            Ident::new("T", Span::call_site()),
+            quote!(::std::vec::Vec<u8>),
+        )];
         let input = quote!(T::Item);
-        let expected: Type =
-            parse2(quote!(::std::vec::Vec<u8>::Item)).expect("the expected result must be valid type syntax");
+        let expected: Type = parse2(quote!(::std::vec::Vec<u8>::Item))
+            .expect("the expected result must be valid type syntax");
 
-        let actual: Type =
-            parse2(substitute_type_syntax(&input, &replacements)).expect("substitution must retain valid type syntax");
+        let actual: Type = parse2(substitute_type_syntax(&input, &replacements))
+            .expect("substitution must retain valid type syntax");
 
-        assert_eq!(actual, expected, "absolute replacement roots should be preserved");
+        assert_eq!(
+            actual, expected,
+            "absolute replacement roots should be preserved"
+        );
     }
 }

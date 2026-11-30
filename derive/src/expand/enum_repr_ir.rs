@@ -104,7 +104,11 @@ mod tests {
         ];
 
         for (representation, integer_name) in representations {
-            assert_eq!(representation.integer_name(), integer_name, "{representation:?}");
+            assert_eq!(
+                representation.integer_name(),
+                integer_name,
+                "{representation:?}"
+            );
         }
     }
 }
