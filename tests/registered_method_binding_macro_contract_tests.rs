@@ -6,6 +6,8 @@
 //    Licensed under the Apache License, Version 2.0.
 // =============================================================================
 
+use std::pin::Pin;
+
 use qubit_reflect::__private::codegen_v4::descriptor::Reflect;
 use qubit_reflect::__private::codegen_v4::descriptor::TypeRegistration;
 use qubit_reflect::Invocation;
@@ -18,7 +20,6 @@ use qubit_reflect::invoke::PinnedInvocation;
 use qubit_reflect::reflect_external_trait;
 use qubit_reflect::register_method_binding;
 use qubit_reflect::value::Local;
-use std::pin::Pin;
 
 struct GenericMethodOwner;
 
@@ -66,8 +67,7 @@ impl LifetimeBindingTrait<'static, u8> for LifetimeBindingTarget {
 }
 
 register_method_binding!(
-    <LifetimeBindingTarget as LifetimeBindingTrait<'static, u8>>::bound
-        as fn(&LifetimeBindingTarget) -> usize
+    <LifetimeBindingTarget as LifetimeBindingTrait<'static, u8>>::bound as fn(&LifetimeBindingTarget) -> usize
 );
 
 #[allow(dead_code)]
@@ -136,23 +136,13 @@ fn test_explicit_context_ignores_unselected_method_catalogs() {
     let empty = ReflectionContext::builder()
         .build()
         .expect("an empty explicit context ignores global method catalogs");
-    assert!(
-        empty
-            .type_of::<GenericMethodOwner>()
-            .method("convert")
-            .is_err()
-    );
+    assert!(empty.type_of::<GenericMethodOwner>().method("convert").is_err());
 
     let unrelated = ReflectionContext::builder()
         .include_type::<CatalogIsolationTarget>()
         .build()
         .expect("an unrelated explicit type ignores unselected method catalogs");
-    assert!(
-        unrelated
-            .type_of::<GenericMethodOwner>()
-            .method("convert")
-            .is_err()
-    );
+    assert!(unrelated.type_of::<GenericMethodOwner>().method("convert").is_err());
 }
 
 #[test]
@@ -180,12 +170,7 @@ fn test_lifetime_trait_method_binding_matches_runtime_application_identity() {
         .expect("the explicit lifetime trait binding is registered");
     assert!(method.namespace().is_some());
     assert!(method.definition().is_none());
-    assert!(
-        method
-            .qualified_name()
-            .to_string()
-            .contains("LifetimeBindingTrait")
-    );
+    assert!(method.qualified_name().to_string().contains("LifetimeBindingTrait"));
     let output = match method.invoke(Invocation::<Local>::on_ref(&target)) {
         Ok(output) => output,
         Err(_) => panic!("the binding identity matches the registered trait application"),
@@ -240,17 +225,11 @@ fn test_external_lifetime_trait_application_keeps_typed_identity_and_source() {
         .arguments();
     assert_eq!(source_arguments.len(), 2);
     assert!(matches!(
-        source_arguments
-            .get(0)
-            .expect("source lifetime argument")
-            .kind(),
+        source_arguments.get(0).expect("source lifetime argument").kind(),
         GenericExpressionArgumentKind::Lifetime(_)
     ));
     assert!(matches!(
-        source_arguments
-            .get(1)
-            .expect("source type argument")
-            .kind(),
+        source_arguments.get(1).expect("source type argument").kind(),
         GenericExpressionArgumentKind::Type(_)
     ));
 }
@@ -330,11 +309,7 @@ fn test_anonymous_typed_binding_parameter_has_no_public_name() {
         .type_of::<ExternalAliasBindingTarget>()
         .method("apply")
         .expect("the typed method is registered");
-    let parameter = method
-        .parameters()
-        .iter()
-        .next()
-        .expect("one parameter is declared");
+    let parameter = method.parameters().iter().next().expect("one parameter is declared");
     assert_eq!(parameter.name(), None);
     assert!(method.parameter("").is_err());
 }
@@ -481,9 +456,7 @@ fn test_explicit_receiver_alias_and_associated_receiver_modes() {
         .type_of::<ExplicitReceiverTarget>()
         .method("owned")
         .expect("owned binding is registered");
-    let output = match method.invoke(Invocation::<Local>::on_owned(ExplicitReceiverTarget {
-        value: 11,
-    })) {
+    let output = match method.invoke(Invocation::<Local>::on_owned(ExplicitReceiverTarget { value: 11 })) {
         Ok(output) => output,
         Err(_) => panic!("owned alias receiver is accepted"),
     };
@@ -494,9 +467,7 @@ fn test_explicit_receiver_alias_and_associated_receiver_modes() {
         .type_of::<ExplicitReceiverTarget>()
         .method("pinned")
         .expect("pinned first-parameter binding is registered");
-    let output = match method.invoke_pinned(PinnedInvocation::<Local, _>::mutable(Pin::as_mut(
-        &mut target,
-    ))) {
+    let output = match method.invoke_pinned(PinnedInvocation::<Local, _>::mutable(Pin::as_mut(&mut target))) {
         Ok(output) => output,
         Err(_) => panic!("pinned alias receiver is accepted"),
     };

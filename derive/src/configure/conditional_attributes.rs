@@ -42,6 +42,14 @@ pub(super) fn split_attributes(attributes: Vec<Attribute>) -> (Vec<Attribute>, V
 }
 
 /// Keeps only source conditions that determine whether an item exists.
+///
+/// # Parameters
+///
+/// - `attributes`: Attributes attached to the item.
+///
+/// # Returns
+///
+/// Returns the `cfg` conditions that control whether the item exists.
 #[must_use]
 pub(crate) fn presence_attributes(attributes: &[Attribute]) -> Vec<Attribute> {
     attributes
@@ -261,7 +269,10 @@ mod tests {
         let (presence, reflection, retained) = split_attributes(vec![parse_quote!(
             #[cfg_attr(feature = "outer", cfg_attr(target_os = "linux", reflect(no_invoke), inline), doc = "active")]
         )]);
-        assert!(presence.is_empty(), "attributes without cfg branches do not control presence");
+        assert!(
+            presence.is_empty(),
+            "attributes without cfg branches do not control presence"
+        );
         let reflection = reflection[0].meta.to_token_stream().to_string();
         let retained = retained[0].meta.to_token_stream().to_string();
         assert!(

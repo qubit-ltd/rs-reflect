@@ -1520,10 +1520,10 @@ fn validate_bindings<M: ValueMode>(
     let parameters = method.parameters().iter().collect::<Vec<_>>();
     if let Some(concrete) = concrete_parameters
         && (concrete.len() != parameters.len()
-            || concrete.iter().zip(&parameters).any(|(binding, source)| {
-                binding.index() != source.index()
-                    || binding.passing() != source.passing()
-            }))
+            || concrete
+                .iter()
+                .zip(&parameters)
+                .any(|(binding, source)| binding.index() != source.index() || binding.passing() != source.passing()))
     {
         return Err(InvocationErrorKind::ArgumentTypeUnavailable { index: 0 });
     }
@@ -2151,21 +2151,24 @@ pub enum InvocationOutput<'call, M: ValueMode = Local> {
     Ref {
         /// The returned shared value.
         value: DynamicRef<'call, M>,
-        /// Static, receiver, or parameter origins permitted by the method signature.
+        /// Static, receiver, or parameter origins permitted by the method
+        /// signature.
         origins: Box<[BorrowOrigin]>,
     },
     /// Optional shared return borrow and its possible input origins.
     OptionalRef {
         /// `None` when the method returned no value.
         value: Option<DynamicRef<'call, M>>,
-        /// Static, receiver, or parameter origins permitted by the method signature.
+        /// Static, receiver, or parameter origins permitted by the method
+        /// signature.
         origins: Box<[BorrowOrigin]>,
     },
     /// A collection of shared return borrows and their possible input origins.
     RefSlice {
         /// Returned shared values.
         values: Box<[DynamicRef<'call, M>]>,
-        /// Static, receiver, or parameter origins permitted by the method signature.
+        /// Static, receiver, or parameter origins permitted by the method
+        /// signature.
         origins: Box<[BorrowOrigin]>,
     },
     /// Mutable return borrow and its input origin.

@@ -88,9 +88,9 @@ impl<T> Lookup<T> {
 
     /// Requires a unique match, preserving query details in lookup errors.
     ///
-    /// Returns [`LookupError::Missing`](super::error::LookupError::Missing) if
+    /// Returns [`LookupError::Missing`] if
     /// no candidate matched, or
-    /// [`LookupError::Ambiguous`](super::error::LookupError::Ambiguous)
+    /// [`LookupError::Ambiguous`]
     /// with candidate identities and origins if multiple items matched.
     ///
     /// # Parameters

@@ -15,6 +15,6 @@ mod pipeline;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use conditional_attributes::presence_attributes;
 pub(crate) use pipeline::configure_attribute;
 pub(crate) use pipeline::process_configured;
-pub(crate) use conditional_attributes::presence_attributes;

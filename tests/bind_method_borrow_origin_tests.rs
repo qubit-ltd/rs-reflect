@@ -1,3 +1,12 @@
+// =============================================================================
+//    Copyright (c) 2025 - 2026 Haixing Hu.
+//
+//    SPDX-License-Identifier: Apache-2.0
+//
+//    Licensed under the Apache License, Version 2.0.
+// =============================================================================
+
+use qubit_reflect::ReflectionContext;
 use qubit_reflect::bind_method;
 use qubit_reflect::descriptor::BorrowOrigin;
 use qubit_reflect::descriptor::Reflect;
@@ -5,7 +14,6 @@ use qubit_reflect::descriptor::TypeRegistration;
 use qubit_reflect::invoke::Invocation;
 use qubit_reflect::invoke::InvocationOutput;
 use qubit_reflect::register_method_binding;
-use qubit_reflect::ReflectionContext;
 use qubit_reflect::value::Local;
 use qubit_reflect::value::ThreadSafe;
 
@@ -21,11 +29,11 @@ impl Reflect for BorrowOriginTarget {
 }
 
 impl BorrowOriginTarget {
-    fn receiver_text<'a>(&'a self) -> &'a str {
+    fn receiver_text(&self) -> &str {
         self.text.as_str()
     }
 
-    fn explicit_receiver_text<'a>(&'a self) -> &'a str {
+    fn explicit_receiver_text(&self) -> &str {
         self.text.as_str()
     }
 
@@ -33,7 +41,7 @@ impl BorrowOriginTarget {
         text
     }
 
-    fn associated_parameter<'a>(text: &'a str) -> &'a str {
+    fn associated_parameter(text: &str) -> &str {
         text
     }
 
@@ -64,12 +72,8 @@ register_method_binding!(
     BorrowOriginTarget::receiver_text as fn(&BorrowOriginTarget) -> &str,
     receiver = first
 );
-register_method_binding!(
-    BorrowOriginTarget::parameter_text as for<'a> fn(&BorrowOriginTarget, &'a str) -> &'a str
-);
-register_method_binding!(
-    BorrowOriginTarget::associated_parameter as for<'a> fn(&'a str) -> &'a str
-);
+register_method_binding!(BorrowOriginTarget::parameter_text as for<'a> fn(&BorrowOriginTarget, &'a str) -> &'a str);
+register_method_binding!(BorrowOriginTarget::associated_parameter as for<'a> fn(&'a str) -> &'a str);
 register_method_binding!(BorrowOriginTarget::static_text as fn() -> &'static str);
 register_method_binding!(BorrowOriginTarget::explicit_static_parameter as fn((&'static str,)) -> &'static str);
 register_method_binding!(
@@ -84,12 +88,10 @@ fn test_explicit_and_linked_borrow_origins_cover_both_value_modes() {
             as thread_safe for<'a> fn(&'a BorrowOriginTarget) -> &'a str,
         receiver = associated
     );
-    let either = bind_method!(
-        BorrowOriginTarget::either_text as for<'a> fn(&'a BorrowOriginTarget, &'a str, bool) -> &'a str
-    );
-    let mutable_receiver = bind_method!(
-        BorrowOriginTarget::mutable_receiver as for<'a> fn(&'a mut BorrowOriginTarget) -> &'a mut usize
-    );
+    let either =
+        bind_method!(BorrowOriginTarget::either_text as for<'a> fn(&'a BorrowOriginTarget, &'a str, bool) -> &'a str);
+    let mutable_receiver =
+        bind_method!(BorrowOriginTarget::mutable_receiver as for<'a> fn(&'a mut BorrowOriginTarget) -> &'a mut usize);
     let context = ReflectionContext::builder()
         .include_linked()
         .bind(receiver)
@@ -133,10 +135,7 @@ fn test_explicit_and_linked_borrow_origins_cover_both_value_modes() {
         "either_text",
         Invocation::<Local>::on_ref(&target).arg_ref("argument").arg(false),
     );
-    assert_shared_origins(
-        output,
-        &[BorrowOrigin::Receiver, BorrowOrigin::Parameter(0)],
-    );
+    assert_shared_origins(output, &[BorrowOrigin::Receiver, BorrowOrigin::Parameter(0)]);
 
     let output = invoke(&context, "static_text", Invocation::<Local>::associated());
     assert_shared_origins(output, &[BorrowOrigin::Static]);
@@ -146,20 +145,13 @@ fn test_explicit_and_linked_borrow_origins_cover_both_value_modes() {
         "explicit_static_parameter",
         Invocation::<Local>::associated().arg(("explicit static input",)),
     );
-    assert_shared_origins(
-        output,
-        &[BorrowOrigin::Parameter(0), BorrowOrigin::Static],
-    );
+    assert_shared_origins(output, &[BorrowOrigin::Parameter(0), BorrowOrigin::Static]);
 
     let mut target = BorrowOriginTarget {
         text: "mutable".to_owned(),
         value: 23,
     };
-    let output = invoke(
-        &context,
-        "mutable_receiver",
-        Invocation::<Local>::on_mut(&mut target),
-    );
+    let output = invoke(&context, "mutable_receiver", Invocation::<Local>::on_mut(&mut target));
     assert_mutable_origin(output, BorrowOrigin::Receiver);
 
     let mut value = 29_usize;
@@ -183,7 +175,10 @@ fn invoke<'call, M: qubit_reflect::value::ValueMode>(
         .invoke(invocation)
     {
         Ok(output) => output,
-        Err(failure) => panic!("the bound method {name} accepts these inputs: {:?}", failure.error().kind()),
+        Err(failure) => panic!(
+            "the bound method {name} accepts these inputs: {:?}",
+            failure.error().kind()
+        ),
     }
 }
 
@@ -197,10 +192,7 @@ fn assert_shared_origins<M: qubit_reflect::value::ValueMode>(
     assert_eq!(origins.as_ref(), expected);
 }
 
-fn assert_mutable_origin<M: qubit_reflect::value::ValueMode>(
-    output: InvocationOutput<'_, M>,
-    expected: BorrowOrigin,
-) {
+fn assert_mutable_origin<M: qubit_reflect::value::ValueMode>(output: InvocationOutput<'_, M>, expected: BorrowOrigin) {
     let InvocationOutput::Mut { origin, .. } = output else {
         panic!("the invocation returns a mutable borrow");
     };

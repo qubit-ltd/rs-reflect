@@ -1,5 +1,5 @@
 error: duplicate `receiver` hint
-  --> tests/ui/fail/bind_method_duplicate_receiver_hint.rs:13:20
+  --> tests/ui/fail/bind_method_duplicate_receiver_hint.rs:18:84
    |
-13 |         receiver = associated
-   |                    ^^^^^^^^^^
+18 |     let _ = bind_method!(Target::call as fn(&Target), receiver = first, receiver = associated);
+   |                                                                                    ^^^^^^^^^^

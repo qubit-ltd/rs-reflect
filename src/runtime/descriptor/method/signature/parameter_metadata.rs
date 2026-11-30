@@ -71,5 +71,4 @@ impl ParameterMetadata {
     pub(crate) const fn passing(&self) -> PassingMode {
         self.passing
     }
-
 }

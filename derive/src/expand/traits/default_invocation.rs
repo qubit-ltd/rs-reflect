@@ -310,6 +310,7 @@ pub(super) fn default_methods_provider(
                 ) -> ::std::boxed::Box<[#codegen::invoke::EffectiveMethod]>;
             }
 
+            /// Resolves method selections for a reflected trait implementation.
             #[macro_export]
             macro_rules! #exported_callsite_macro {
                 (($module:path), ($facade:ident), $target:ty, [$($lifetime:lifetime),*], [$($generic_arg:tt)*], $overridden:expr) => {{

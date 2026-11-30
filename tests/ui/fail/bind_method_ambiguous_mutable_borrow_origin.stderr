@@ -1,5 +1,5 @@
 error: cannot infer a unique borrow origin for this mutable return; its lifetime matches multiple inputs
-  --> tests/ui/fail/bind_method_ambiguous_mutable_borrow_origin.rs:15:75
+  --> tests/ui/fail/bind_method_ambiguous_mutable_borrow_origin.rs:22:92
    |
-15 |         Target::ambiguous as for<'a> fn(&'a mut Target, &'a mut usize) -> &'a mut usize
-   |                                                                           ^^^^^^^^^^^^^
+22 |     let _ = bind_method!(Target::ambiguous as for<'a> fn(&'a mut Target, &'a mut usize) -> &'a mut usize);
+   |                                                                                            ^^^^^^^^^^^^^

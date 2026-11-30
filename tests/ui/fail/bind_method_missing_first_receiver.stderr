@@ -1,5 +1,5 @@
 error: an explicit receiver requires a first function parameter
-  --> tests/ui/fail/bind_method_missing_first_receiver.rs:10:59
+  --> tests/ui/fail/bind_method_missing_first_receiver.rs:18:59
    |
-10 |     let _ = bind_method!(Target::call as fn(), receiver = first);
+18 |     let _ = bind_method!(Target::call as fn(), receiver = first);
    |                                                           ^^^^^

@@ -120,7 +120,10 @@ fn test_pinned_wildcard_and_destructured_arguments_keep_declaration_patterns() {
         InvocationErrorKind::NamedArgumentUnavailable { name } if name.as_ref() == "ignored"
     ));
     drop(failure);
-    assert_eq!(std::ptr::from_ref(Pin::as_ref(&wildcard_owner).get_ref()), wildcard_address);
+    assert_eq!(
+        std::ptr::from_ref(Pin::as_ref(&wildcard_owner).get_ref()),
+        wildcard_address
+    );
 
     let destructured = context
         .type_of::<PinnedOwner>()
@@ -132,12 +135,16 @@ fn test_pinned_wildcard_and_destructured_arguments_keep_declaration_patterns() {
         .invoke_pinned(
             PinnedInvocation::<Local, _>::mutable(Pin::as_mut(&mut destructured_owner)).arg((17_u32, 19_u32)),
         )
-        .unwrap_or_else(|failure| panic!("positional destructured argument is accepted: {:?}", failure.error().kind()));
+        .unwrap_or_else(|failure| {
+            panic!(
+                "positional destructured argument is accepted: {:?}",
+                failure.error().kind()
+            )
+        });
     assert_eq!(output.into_owned::<u32>().ok(), Some(36));
 
     let Err(failure) = destructured.invoke_pinned(
-        PinnedInvocation::<Local, _>::mutable(Pin::as_mut(&mut destructured_owner))
-            .named_arg("pair", (23_u32, 29_u32)),
+        PinnedInvocation::<Local, _>::mutable(Pin::as_mut(&mut destructured_owner)).named_arg("pair", (23_u32, 29_u32)),
     ) else {
         panic!("a destructured declaration does not expose a named parameter");
     };
@@ -153,7 +160,10 @@ fn test_pinned_wildcard_and_destructured_arguments_keep_declaration_patterns() {
         InvocationErrorKind::NamedArgumentUnavailable { name } if name.as_ref() == "pair"
     ));
     drop(failure);
-    assert_eq!(std::ptr::from_ref(Pin::as_ref(&destructured_owner).get_ref()), destructured_address);
+    assert_eq!(
+        std::ptr::from_ref(Pin::as_ref(&destructured_owner).get_ref()),
+        destructured_address
+    );
 }
 
 #[test]

@@ -1,5 +1,5 @@
 error: expected `receiver = associated` or `receiver = first`
-  --> tests/ui/fail/bind_method_invalid_receiver_hint.rs:10:66
+  --> tests/ui/fail/bind_method_invalid_receiver_hint.rs:18:66
    |
-10 |     let _ = bind_method!(Target::call as fn(&Target), receiver = argument);
+18 |     let _ = bind_method!(Target::call as fn(&Target), receiver = argument);
    |                                                                  ^^^^^^^^

@@ -17,15 +17,8 @@ use syn::TypeFnPtr;
 use syn::parse::Parse;
 use syn::parse::ParseStream;
 
+use super::receiver_hint::ReceiverHint;
 use super::trait_binding_hint::TraitBindingHint;
-
-/// Explicitly identifies which signature input acts as the receiver.
-pub(super) enum ReceiverHint {
-    /// The associated function's first parameter is the receiver.
-    Associated,
-    /// The first signature parameter is the receiver.
-    First,
-}
 
 /// Parsed inputs controlling one method binding expansion.
 pub(super) struct BindingInput {
@@ -57,15 +50,11 @@ impl Parse for BindingInput {
     fn parse(input: ParseStream<'_>) -> Result<Self> {
         let method = input.parse()?;
         input.parse::<Token![as]>()?;
-        let thread_safe =
-            input.peek(syn::Ident) && input.fork().parse::<syn::Ident>()? == "thread_safe";
+        let thread_safe = input.peek(syn::Ident) && input.fork().parse::<syn::Ident>()? == "thread_safe";
         if thread_safe {
             let mode = input.parse::<syn::Ident>()?;
             if mode != "thread_safe" {
-                return Err(syn::Error::new_spanned(
-                    mode,
-                    "expected `thread_safe` adapter mode",
-                ));
+                return Err(syn::Error::new_spanned(mode, "expected `thread_safe` adapter mode"));
             }
         }
         let asynchronous = input.peek(Token![async]);

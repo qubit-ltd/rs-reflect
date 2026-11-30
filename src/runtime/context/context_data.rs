@@ -1188,7 +1188,17 @@ fn aggregate_method_catalogs(
         .collect()
 }
 
-/// Finds the trait application represented by a previously validated method namespace.
+/// Finds the trait application represented by a previously validated method
+/// namespace.
+///
+/// # Parameters
+///
+/// - `namespace`: Validated namespace identity for the selected method.
+/// - `applications`: Impl applications available to the context.
+///
+/// # Returns
+///
+/// Returns the matching trait application when the namespace identifies one.
 fn find_trait_application(
     namespace: MethodNamespaceKey,
     applications: &[&'static ImplApplicationMetadata],
@@ -1210,9 +1220,7 @@ fn find_trait_application(
             } => {
                 trait_application_path(trait_application) == Some(path)
                     && trait_application.identity == identity
-                    && application.map_or(true, |pointer| {
-                        std::ptr::from_ref(trait_application) as usize == pointer
-                    })
+                    && application.is_none_or(|pointer| std::ptr::from_ref(trait_application) as usize == pointer)
             }
         };
         matches.then_some(trait_application)
@@ -1220,6 +1228,18 @@ fn find_trait_application(
 }
 
 /// Finds source implementation metadata for a validated method binding.
+///
+/// # Parameters
+///
+/// - `namespace`: Validated namespace identity for the selected method.
+/// - `trait_application`: Verified trait application, when the method is a
+///   trait method.
+/// - `method`: Effective method selected by the context.
+/// - `applications`: Impl applications available to the context.
+///
+/// # Returns
+///
+/// Returns source implementation metadata when a matching declaration exists.
 fn find_method_implementation(
     namespace: MethodNamespaceKey,
     trait_application: Option<&'static TraitApplicationMetadata>,

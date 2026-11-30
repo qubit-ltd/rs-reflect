@@ -44,10 +44,12 @@ pub const fn assert_protocol_version(expected: u32) {
 /// needs `BorrowOrigin::Static`, so earlier v4 runtimes remain compatible with
 /// bindings that report only receiver or parameter origins.
 pub const fn assert_static_borrow_origin_supported() {
-    assert!(
-        PROTOCOL_VERSION == 4,
-        "static borrow origins require generated-code protocol v4",
-    );
+    const {
+        assert!(
+            PROTOCOL_VERSION == 4,
+            "static borrow origins require generated-code protocol v4",
+        );
+    }
 }
 
 #[cfg(test)]
