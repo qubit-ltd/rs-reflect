@@ -39,6 +39,16 @@ impl PinnedOwner {
         let _ = self;
         value + std::mem::size_of::<T>() as u64
     }
+
+    pub fn echo_wildcard<T>(self: Pin<&mut Self>, _: T) -> u32 {
+        let _ = self;
+        77
+    }
+
+    pub fn sum_destructured<T: Into<u32>>(self: Pin<&mut Self>, (left, right): (T, T)) -> u32 {
+        let _ = self;
+        left.into() + right.into()
+    }
 }
 
 fn echo_type_u32_binding() -> qubit_reflect::__private::codegen_v4::registration::MethodBinding<PinnedOwner> {
@@ -63,6 +73,87 @@ fn echo_number_u32_binding() -> qubit_reflect::__private::codegen_v4::registrati
 
 fn echo_number_u64_binding() -> qubit_reflect::__private::codegen_v4::registration::MethodBinding<PinnedOwner> {
     bind_method!(PinnedOwner::echo_number::<u64> as fn(Pin<&mut PinnedOwner>, u64) -> u64)
+}
+
+fn echo_wildcard_binding() -> qubit_reflect::__private::codegen_v4::registration::MethodBinding<PinnedOwner> {
+    bind_method!(PinnedOwner::echo_wildcard::<u32> as fn(Pin<&mut PinnedOwner>, u32) -> u32)
+}
+
+fn sum_destructured_binding() -> qubit_reflect::__private::codegen_v4::registration::MethodBinding<PinnedOwner> {
+    bind_method!(PinnedOwner::sum_destructured::<u32> as fn(Pin<&mut PinnedOwner>, (u32, u32)) -> u32)
+}
+
+#[test]
+fn test_pinned_wildcard_and_destructured_arguments_keep_declaration_patterns() {
+    let context = ReflectionContext::builder()
+        .include_linked()
+        .bind(echo_wildcard_binding())
+        .bind(sum_destructured_binding())
+        .build()
+        .expect("pinned bindings preserve wildcard and destructured declarations");
+
+    let wildcard = context
+        .type_of::<PinnedOwner>()
+        .method("echo_wildcard")
+        .expect("the wildcard parameter method is reflected");
+    let mut wildcard_owner = Box::pin(PinnedOwner);
+    let wildcard_address = std::ptr::from_ref(Pin::as_ref(&wildcard_owner).get_ref());
+    let output = wildcard
+        .invoke_pinned(PinnedInvocation::<Local, _>::mutable(Pin::as_mut(&mut wildcard_owner)).arg(11_u32))
+        .unwrap_or_else(|failure| panic!("positional wildcard argument is accepted: {:?}", failure.error().kind()));
+    assert_eq!(output.into_owned::<u32>().ok(), Some(77));
+
+    let Err(failure) = wildcard.invoke_pinned(
+        PinnedInvocation::<Local, _>::mutable(Pin::as_mut(&mut wildcard_owner)).named_arg("ignored", 13_u32),
+    ) else {
+        panic!("a wildcard declaration does not expose a named parameter");
+    };
+    assert!(matches!(
+        failure.error().kind(),
+        InvocationErrorKind::NamedArgumentUnavailable { name } if name.as_ref() == "ignored"
+    ));
+    let Err(failure) = wildcard.invoke_pinned(failure.into_invocation()) else {
+        panic!("the rejected wildcard binding is retained for recovery");
+    };
+    assert!(matches!(
+        failure.error().kind(),
+        InvocationErrorKind::NamedArgumentUnavailable { name } if name.as_ref() == "ignored"
+    ));
+    drop(failure);
+    assert_eq!(std::ptr::from_ref(Pin::as_ref(&wildcard_owner).get_ref()), wildcard_address);
+
+    let destructured = context
+        .type_of::<PinnedOwner>()
+        .method("sum_destructured")
+        .expect("the destructured parameter method is reflected");
+    let mut destructured_owner = Box::pin(PinnedOwner);
+    let destructured_address = std::ptr::from_ref(Pin::as_ref(&destructured_owner).get_ref());
+    let output = destructured
+        .invoke_pinned(
+            PinnedInvocation::<Local, _>::mutable(Pin::as_mut(&mut destructured_owner)).arg((17_u32, 19_u32)),
+        )
+        .unwrap_or_else(|failure| panic!("positional destructured argument is accepted: {:?}", failure.error().kind()));
+    assert_eq!(output.into_owned::<u32>().ok(), Some(36));
+
+    let Err(failure) = destructured.invoke_pinned(
+        PinnedInvocation::<Local, _>::mutable(Pin::as_mut(&mut destructured_owner))
+            .named_arg("pair", (23_u32, 29_u32)),
+    ) else {
+        panic!("a destructured declaration does not expose a named parameter");
+    };
+    assert!(matches!(
+        failure.error().kind(),
+        InvocationErrorKind::NamedArgumentUnavailable { name } if name.as_ref() == "pair"
+    ));
+    let Err(failure) = destructured.invoke_pinned(failure.into_invocation()) else {
+        panic!("the rejected destructured binding is retained for recovery");
+    };
+    assert!(matches!(
+        failure.error().kind(),
+        InvocationErrorKind::NamedArgumentUnavailable { name } if name.as_ref() == "pair"
+    ));
+    drop(failure);
+    assert_eq!(std::ptr::from_ref(Pin::as_ref(&destructured_owner).get_ref()), destructured_address);
 }
 
 #[test]
