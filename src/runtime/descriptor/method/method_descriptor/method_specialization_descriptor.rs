@@ -114,10 +114,14 @@ impl<'ctx> MethodSpecializationDescriptor<'ctx> {
     ) -> Result<InvocationOutput<'call, M>, InvocationFailure<'call, M>> {
         let availability = self.resolved().availability;
         let adapters = self.resolved().adapters;
-        match self
-            .method
-            .invoke_with_availability(availability, &adapters, invocation, false, false)
-        {
+        match self.method.invoke_with_availability(
+            availability,
+            &adapters,
+            self.resolved().parameters,
+            invocation,
+            false,
+            false,
+        ) {
             Ok(output) => Ok(output),
             Err(InvocationAttempt::Rejected(failure)) => Err(failure),
             Err(InvocationAttempt::Panicked(_)) => unreachable!("ordinary invoke does not catch"),

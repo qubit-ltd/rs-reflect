@@ -443,6 +443,7 @@ fn test_specialization_selection_reports_missing_and_ambiguous_bindings() {
         effective,
         std::sync::Arc::from(resolved),
         None,
+        None,
         Box::leak(Box::new(ReflectionContext::empty())),
     );
     assert_eq!(
@@ -526,6 +527,7 @@ fn test_specialization_selection_reports_missing_and_ambiguous_bindings() {
                 .expect("duplicate specs still resolve"),
         ),
         None,
+        None,
         method.context(),
     );
     assert!(matches!(
@@ -564,6 +566,7 @@ fn test_specialization_selection_reports_missing_and_ambiguous_bindings() {
                     .resolve_specializations()
                     .expect("single specialization resolves"),
             ),
+            None,
             None,
             method.context(),
         );

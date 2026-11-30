@@ -10,6 +10,7 @@ use super::method_namespace_key::MethodNamespaceKey;
 use crate::runtime::descriptor::impl_descriptor::ImplApplicationMetadata;
 use crate::runtime::descriptor::method::EffectiveMethod;
 use crate::runtime::descriptor::method::ResolvedMethodSpecialization;
+use crate::runtime::descriptor::trait_descriptor::TraitApplicationMetadata;
 
 /// Collected effective method and validation data for one target namespace.
 pub(super) struct MethodEntry {
@@ -19,6 +20,8 @@ pub(super) struct MethodEntry {
     pub(super) method: EffectiveMethod,
     /// Source implementation application, when the method came from an impl.
     pub(super) implementation: Option<&'static ImplApplicationMetadata>,
+    /// Verified trait application that scopes this method, when applicable.
+    pub(super) trait_application: Option<&'static TraitApplicationMetadata>,
     /// Concrete generic specializations resolved for the method.
     pub(super) specializations: Vec<ResolvedMethodSpecialization>,
     /// Indicates whether specialization metadata still awaits its declaration.

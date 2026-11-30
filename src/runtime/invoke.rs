@@ -907,8 +907,9 @@ impl<'call, M: ValueMode> Invocation<'call, M> {
     pub(crate) fn validate(
         self,
         method: MethodDescriptor<'_>,
+        concrete_parameters: Option<&'static [super::descriptor::method::ParameterMetadata]>,
     ) -> Result<ValidatedInvocation<'call, M>, InvocationFailure<'call, M>> {
-        match validate_bindings(&self, method, None, None) {
+        match validate_bindings(&self, method, None, concrete_parameters) {
             Ok(order) => Ok(ValidatedInvocation {
                 invocation: self,
                 order,

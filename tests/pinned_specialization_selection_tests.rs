@@ -282,6 +282,35 @@ fn test_sole_pinned_specialization_and_context_metadata_are_isolated() {
         .unwrap_or_else(|failure| panic!("shared pinned specialization failed: {:?}", failure.error().kind()));
     assert_eq!(output.into_owned::<u32>().ok(), Some(29));
 
+    let mut mutable_owner = Box::pin(PinnedOwner);
+    let output = shared_method
+        .invoke_pinned(PinnedInvocation::<Local, _>::mutable(Pin::as_mut(&mut mutable_owner)).arg(30_u32))
+        .unwrap_or_else(|failure| {
+            panic!(
+                "mutable pin safely supplies shared receiver: {:?}",
+                failure.error().kind()
+            )
+        });
+    assert_eq!(output.into_owned::<u32>().ok(), Some(30));
+
+    let mutable_method = u32_context
+        .type_of::<PinnedOwner>()
+        .method("echo")
+        .expect("the mutable pinned method is reflected");
+    let owner = Box::pin(PinnedOwner);
+    let owner_address = std::ptr::from_ref(Pin::as_ref(&owner).get_ref());
+    let Err(failure) =
+        mutable_method.invoke_pinned(PinnedInvocation::<Local, _>::shared(Pin::as_ref(&owner)).arg(32_u32))
+    else {
+        panic!("shared pin cannot supply a mutable receiver");
+    };
+    assert!(matches!(
+        failure.error().kind(),
+        InvocationErrorKind::ReceiverModeMismatch
+    ));
+    drop(failure);
+    assert_eq!(std::ptr::from_ref(Pin::as_ref(&owner).get_ref()), owner_address);
+
     let thread_safe_context = ReflectionContext::builder()
         .include_linked()
         .bind(echo_thread_safe_u32_binding())

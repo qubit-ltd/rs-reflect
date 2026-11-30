@@ -270,7 +270,7 @@ fn test_specialization_api_exposes_typed_generic_arguments() {
     );
     assert!(matches!(
         method.namespace(),
-        qubit_reflect::descriptor::MethodNamespace::Inherent { .. }
+        Some(qubit_reflect::descriptor::MethodNamespace::Inherent { .. })
     ));
     assert_eq!(
         method.qualified_name().to_string(),
