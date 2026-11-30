@@ -15,13 +15,18 @@ use proc_macro2::TokenStream;
 use quote::ToTokens;
 use quote::format_ident;
 use quote::quote;
+use std::collections::HashSet;
 use syn::Expr;
 use syn::ExprPath;
 use syn::Lit;
+use syn::Lifetime;
 use syn::Result;
 use syn::Type;
+use syn::TypeFnPtr;
+use syn::TypeReference;
 use syn::parse2;
 use syn::spanned::Spanned;
+use syn::visit_mut::VisitMut;
 
 use self::binding_input::BindingInput;
 use self::binding_input::ReceiverHint;
@@ -258,6 +263,16 @@ pub(crate) fn expand_with_context(
             }
         }
     };
+    let return_borrow_origins = if !asynchronous {
+        match &signature.output {
+            syn::ReturnType::Type(_, output) if is_reference(output) => {
+                Some(borrow_origins(&signature, first_is_receiver, output)?)
+            }
+            _ => None,
+        }
+    } else {
+        None
+    };
     let generic_definition = quote!(#facade::__private::codegen_v4::expression::GenericDefinitionMetadata::new(&[], &[]));
     let method_name = syn::LitStr::new(&method_ident.to_string(), method_ident.span());
     let implementation = syn::LitStr::new(
@@ -438,14 +453,29 @@ pub(crate) fn expand_with_context(
         "Unit" => {
             quote!({ __call; #facade::__private::codegen_v4::invoke::InvocationOutput::unit() })
         }
-        "Shared" => quote!(#facade::__private::codegen_v4::invoke::InvocationOutput::shared(
-            __call,
-            #facade::__private::codegen_v4::invoke::BorrowOrigin::Receiver,
-        )),
-        "Mutable" => quote!(#facade::__private::codegen_v4::invoke::InvocationOutput::mutable(
-            __call,
-            #facade::__private::codegen_v4::invoke::BorrowOrigin::Receiver,
-        )),
+        "Shared" => {
+            let origins = return_borrow_origins
+                .as_ref()
+                .expect("shared return has inferred borrow origins")
+                .iter()
+                .map(|origin| borrow_origin_tokens(origin, &facade));
+            quote!(#facade::__private::codegen_v4::invoke::InvocationOutput::shared_with_origins(
+                __call,
+                &[#(#origins),*],
+            ))
+        }
+        "Mutable" => {
+            let origin = return_borrow_origins
+                .as_ref()
+                .expect("mutable return has inferred borrow origin")
+                .first()
+                .expect("mutable return origin is unique");
+            let origin = borrow_origin_tokens(origin, &facade);
+            quote!(#facade::__private::codegen_v4::invoke::InvocationOutput::mutable(
+                __call,
+                #origin,
+            ))
+        }
         "Future" => {
             let output_ty = match &signature.output {
                 syn::ReturnType::Default => syn::parse_quote!(()),
@@ -545,6 +575,10 @@ pub(crate) fn expand_with_context(
     } else {
         quote!(#facade::__private::codegen_v4::invoke::InvocationAdapters::builder().local(&__QUBIT_BIND_METHOD_ADAPTER).catching_local(&__QUBIT_BIND_METHOD_ADAPTER).build())
     };
+    let static_borrow_origin_guard = return_borrow_origins
+        .as_ref()
+        .is_some_and(|origins| origins.contains(&BindingBorrowOrigin::Static))
+        .then(|| quote!(const _: () = #facade::__private::codegen_v4::protocol::assert_static_borrow_origin_supported();));
     let binding = if is_generic {
         let specialization_argument_count = specialization_arguments.len();
         quote! {
@@ -568,6 +602,7 @@ pub(crate) fn expand_with_context(
         quote!(#facade::__private::codegen_v4::registration::bind_method::<#target>(__qubit_bind_method_metadata(), #adapters))
     };
     let shim = quote! {
+        #static_borrow_origin_guard
         #metadata
         fn #adapter_fn<'call>(#adapter_args) -> #facade::__private::codegen_v4::invoke::InvocationOutput<'call, #mode> {
             #typed_method
@@ -584,6 +619,154 @@ pub(crate) fn expand_with_context(
         #shim
         #binding
     }})
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+enum LifetimeKey {
+    Named(String),
+    Elided(usize),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+enum BindingBorrowOrigin {
+    Receiver,
+    Parameter(usize),
+    Static,
+}
+
+struct InputLifetimeCollector {
+    named: HashSet<String>,
+    elided: Vec<usize>,
+    next_elided: usize,
+}
+
+impl VisitMut for InputLifetimeCollector {
+    fn visit_lifetime_mut(&mut self, lifetime: &mut Lifetime) {
+        if lifetime.ident != "_" {
+            self.named.insert(lifetime.ident.to_string());
+        }
+    }
+
+    fn visit_type_reference_mut(&mut self, reference: &mut TypeReference) {
+        if reference
+            .lifetime
+            .as_ref()
+            .is_none_or(|lifetime| lifetime.ident == "_")
+        {
+            self.elided.push(self.next_elided);
+            self.next_elided += 1;
+        }
+        syn::visit_mut::visit_type_reference_mut(self, reference);
+    }
+
+    fn visit_type_fn_ptr_mut(&mut self, _: &mut TypeFnPtr) {}
+}
+
+/// Infers which function inputs can support a returned reference lifetime.
+///
+/// # Parameters
+///
+/// - `signature`: Function-pointer type used to validate the bound method.
+/// - `receiver`: Whether input zero is the reflected receiver.
+/// - `output`: Reference type returned by the method.
+///
+/// # Errors
+///
+/// Returns a diagnostic when an elided output lifetime is ambiguous or a
+/// mutable output lifetime maps to more than one invocation input.
+fn borrow_origins(
+    signature: &TypeFnPtr,
+    receiver: bool,
+    output: &Type,
+) -> Result<Vec<BindingBorrowOrigin>> {
+    let Type::Reference(output_reference) = output else {
+        return Ok(Vec::new());
+    };
+    let output_is_static = output_reference
+        .lifetime
+        .as_ref()
+        .is_some_and(|lifetime| lifetime.ident == "static");
+
+    let mut next_elided = 0;
+    let mut input_sources = Vec::new();
+    let mut input_lifetimes = HashSet::new();
+    for (index, input) in signature.inputs.iter().enumerate() {
+        let mut ty = input.ty.clone();
+        let mut collector = InputLifetimeCollector {
+            named: HashSet::new(),
+            elided: Vec::new(),
+            next_elided,
+        };
+        collector.visit_type_mut(&mut ty);
+        next_elided = collector.next_elided;
+        let mut lifetimes = collector
+            .named
+            .into_iter()
+            .map(LifetimeKey::Named)
+            .collect::<HashSet<_>>();
+        lifetimes.extend(collector.elided.into_iter().map(LifetimeKey::Elided));
+        input_lifetimes.extend(lifetimes.iter().cloned());
+        let origin = if receiver && index == 0 {
+            BindingBorrowOrigin::Receiver
+        } else {
+            BindingBorrowOrigin::Parameter(index - usize::from(receiver))
+        };
+        input_sources.push((origin, lifetimes));
+    }
+
+    let output_lifetime = if let Some(lifetime) = output_reference
+        .lifetime
+        .as_ref()
+        .filter(|lifetime| lifetime.ident != "_")
+    {
+        Some(LifetimeKey::Named(lifetime.ident.to_string()))
+    } else {
+        match input_lifetimes.len() {
+            0 => None,
+            1 => input_lifetimes.into_iter().next(),
+            _ => {
+                return Err(syn::Error::new_spanned(
+                    output,
+                    "cannot infer the source of an elided return lifetime; specify its input lifetime",
+                ));
+            }
+        }
+    };
+
+    let Some(output_lifetime) = output_lifetime else {
+        return Ok(vec![BindingBorrowOrigin::Static]);
+    };
+    let mut origins = Vec::new();
+    for (origin, lifetimes) in input_sources {
+        if lifetimes.contains(&output_lifetime) && !origins.contains(&origin) {
+            origins.push(origin);
+        }
+    }
+    if output_is_static || origins.is_empty() {
+        origins.push(BindingBorrowOrigin::Static);
+    }
+    if is_mut_reference(output) && origins.len() != 1 {
+        return Err(syn::Error::new_spanned(
+            output,
+            "cannot infer a unique borrow origin for this mutable return; its lifetime matches multiple inputs",
+        ));
+    }
+    Ok(origins)
+}
+
+/// Converts an inferred borrow origin to its generated runtime path.
+fn borrow_origin_tokens(origin: &BindingBorrowOrigin, facade: &TokenStream) -> TokenStream {
+    match origin {
+        BindingBorrowOrigin::Receiver => {
+            quote!(#facade::__private::codegen_v4::invoke::BorrowOrigin::Receiver)
+        }
+        BindingBorrowOrigin::Parameter(index) => {
+            quote!(#facade::__private::codegen_v4::invoke::BorrowOrigin::Parameter(#index))
+        }
+        BindingBorrowOrigin::Static => {
+            quote!(#facade::__private::codegen_v4::invoke::BorrowOrigin::Static)
+        }
+    }
 }
 
 /// Formats a source trait path using its original path segments.
@@ -1026,5 +1209,29 @@ fn binding(ty: &Type, index: usize, _facade: &TokenStream) -> TokenStream {
                 .into_owned::<#ty>()
                 .unwrap_or_else(|_| ::core::unreachable!("validated invocation checked argument type and mode"));
         },
+    }
+}
+
+#[cfg(test)]
+mod borrow_origin_tests {
+    use super::BindingBorrowOrigin;
+    use super::borrow_origins;
+    use syn::ReturnType;
+    use syn::TypeFnPtr;
+
+    #[test]
+    fn explicit_static_output_includes_matching_input_and_static_origins() {
+        let signature: TypeFnPtr = syn::parse_quote!(fn((&'static str,)) -> &'static str);
+        let ReturnType::Type(_, output) = &signature.output else {
+            panic!("the function pointer has an explicit output type");
+        };
+
+        let origins = borrow_origins(&signature, false, output)
+            .expect("the explicit static output has representable borrow origins");
+
+        assert_eq!(
+            origins,
+            [BindingBorrowOrigin::Parameter(0), BindingBorrowOrigin::Static],
+        );
     }
 }
