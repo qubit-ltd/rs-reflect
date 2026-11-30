@@ -15,14 +15,14 @@ Most applications should depend on `qubit-reflect` with its default `derive` fea
 
 ```toml
 [dependencies]
-qubit-reflect = "0.2"
+qubit-reflect = "0.3"
 ```
 
 If the runtime default features are disabled, add the matching derive crate explicitly:
 
 ```toml
 [dependencies]
-qubit-reflect = { version = "0.2", default-features = false }
+qubit-reflect = { version = "0.3", default-features = false }
 qubit-reflect-derive = "0.2"
 ```
 

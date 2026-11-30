@@ -366,11 +366,11 @@ trait 方法绑定时使用显式身份提示。对本地反射 trait，`reflect
 
 ## 依赖功能
 
-默认 feature 集包含 `derive`。仅需运行时 API 的 crate 可以关闭默认功能。`ecosystem-types` 和 `qubit-types` 为可选外部类型补充元数据；应用只需启用实际使用的集成。
+默认 feature 集包含 `derive`。仅需运行时 API 的 crate 可以关闭默认功能。`ecosystem-types` 为 `bigdecimal`、`time`（`Date`、`Time`、`PrimitiveDateTime` 和 `UtcDateTime`）及 `uuid` 补充元数据；`qubit-types` 为 Qubit datatype 和 identifier 类型补充元数据。应用只需启用实际使用的集成。
 
 ```toml
 [dependencies]
-qubit-reflect = { version = "0.2", default-features = false }
+qubit-reflect = { version = "0.3", default-features = false }
 qubit-reflect-derive = "0.2"
 ```
 

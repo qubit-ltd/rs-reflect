@@ -32,10 +32,10 @@ macro_rules! impl_opaque_reflect {
 #[cfg(feature = "ecosystem-types")]
 impl_opaque_reflect!(
     bigdecimal::BigDecimal,
-    chrono::DateTime<chrono::Utc>,
-    chrono::NaiveDate,
-    chrono::NaiveDateTime,
-    chrono::NaiveTime,
+    time::Date,
+    time::PrimitiveDateTime,
+    time::Time,
+    time::UtcDateTime,
     uuid::Uuid,
 );
 

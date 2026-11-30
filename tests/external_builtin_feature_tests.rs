@@ -13,16 +13,6 @@ use std::any::TypeId;
 
 #[cfg(feature = "ecosystem-types")]
 use bigdecimal::BigDecimal;
-#[cfg(feature = "ecosystem-types")]
-use chrono::DateTime;
-#[cfg(feature = "ecosystem-types")]
-use chrono::NaiveDate;
-#[cfg(feature = "ecosystem-types")]
-use chrono::NaiveDateTime;
-#[cfg(feature = "ecosystem-types")]
-use chrono::NaiveTime;
-#[cfg(feature = "ecosystem-types")]
-use chrono::Utc;
 #[cfg(feature = "qubit-types")]
 use qubit_datatype::DataType;
 #[cfg(feature = "qubit-types")]
@@ -32,17 +22,50 @@ use qubit_reflect::TypeDescriptor;
 #[cfg(any(feature = "ecosystem-types", feature = "qubit-types"))]
 use qubit_reflect::descriptor::TypeKind;
 #[cfg(feature = "ecosystem-types")]
+use time::Date;
+#[cfg(feature = "ecosystem-types")]
+use time::PrimitiveDateTime;
+#[cfg(feature = "ecosystem-types")]
+use time::Time;
+#[cfg(feature = "ecosystem-types")]
+use time::UtcDateTime;
+#[cfg(feature = "ecosystem-types")]
 use uuid::Uuid;
 
 #[cfg(feature = "ecosystem-types")]
 #[test]
 fn test_ecosystem_types_expose_opaque_reflection_roots() {
     assert_opaque::<BigDecimal>();
-    assert_opaque::<DateTime<Utc>>();
-    assert_opaque::<NaiveDate>();
-    assert_opaque::<NaiveDateTime>();
-    assert_opaque::<NaiveTime>();
+    assert_opaque::<Date>();
+    assert_opaque::<Time>();
+    assert_opaque::<PrimitiveDateTime>();
+    assert_opaque::<UtcDateTime>();
     assert_opaque::<Uuid>();
+}
+
+#[cfg(not(feature = "ecosystem-types"))]
+#[test]
+fn test_ecosystem_types_are_absent_without_the_feature() {
+    use std::any::TypeId;
+
+    use qubit_reflect::ReflectionContext;
+
+    let context = ReflectionContext::global()
+        .initialize()
+        .expect("the remaining static registrations must validate");
+    for type_id in [
+        TypeId::of::<time::Date>(),
+        TypeId::of::<time::Time>(),
+        TypeId::of::<time::PrimitiveDateTime>(),
+        TypeId::of::<time::UtcDateTime>(),
+    ] {
+        assert!(
+            context
+                .find_type_by_id(type_id)
+                .expect("context lookup succeeds")
+                .is_none()
+        );
+    }
 }
 
 #[cfg(feature = "qubit-types")]

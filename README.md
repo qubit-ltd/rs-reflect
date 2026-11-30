@@ -17,7 +17,7 @@ A generic editor, serializer, or support tool can work with several reflected Ru
 
 ```toml
 [dependencies]
-qubit-reflect = "0.2"
+qubit-reflect = "0.3"
 ```
 
 The `derive` feature is enabled by default. For runtime-only consumers or third-party type integrations, see [dependency features](doc/user_guide.md#dependency-features).

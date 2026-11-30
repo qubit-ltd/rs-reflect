@@ -375,11 +375,11 @@ When comparing retained type-expression metadata, use `TypeExpression::structura
 
 ## Dependency features
 
-The default feature set includes `derive`. A runtime-only crate can disable defaults. `ecosystem-types` and `qubit-types` add metadata for optional external types; enable only the integrations used by the application.
+The default feature set includes `derive`. A runtime-only crate can disable defaults. `ecosystem-types` adds metadata for `bigdecimal`, `time` (`Date`, `Time`, `PrimitiveDateTime`, and `UtcDateTime`), and `uuid`; `qubit-types` adds metadata for Qubit datatype and identifier types. Enable only the integrations used by the application.
 
 ```toml
 [dependencies]
-qubit-reflect = { version = "0.2", default-features = false }
+qubit-reflect = { version = "0.3", default-features = false }
 qubit-reflect-derive = "0.2"
 ```
 

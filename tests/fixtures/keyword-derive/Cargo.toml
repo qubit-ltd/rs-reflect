@@ -7,5 +7,5 @@ publish = false
 [workspace]
 
 [dependencies]
-qubit-reflect = { path = "../../../", version = "^0.2" }
+qubit-reflect = { path = "../../../", version = "^0.3" }
 type = { package = "qubit-reflect-derive", path = "../../../derive", version = "^0.2" }

@@ -15,14 +15,14 @@
 
 ```toml
 [dependencies]
-qubit-reflect = "0.2"
+qubit-reflect = "0.3"
 ```
 
 如果关闭 runtime 的默认 feature，则显式添加匹配版本的 derive crate：
 
 ```toml
 [dependencies]
-qubit-reflect = { version = "0.2", default-features = false }
+qubit-reflect = { version = "0.3", default-features = false }
 qubit-reflect-derive = "0.2"
 ```
 

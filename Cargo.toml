@@ -1,6 +1,6 @@
 [package]
 name = "qubit-reflect"
-version = "0.2.4"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.94"
 authors = ["Haixing Hu <starfish.hu@gmail.com>"]
@@ -48,22 +48,23 @@ resolver = "3"
 default = ["derive"]
 bench-internals = []
 derive = ["dep:qubit-reflect-derive"]
-ecosystem-types = ["dep:bigdecimal", "dep:chrono", "dep:uuid"]
+ecosystem-types = ["dep:bigdecimal", "dep:time", "dep:uuid"]
 qubit-types = ["dep:qubit-datatype", "dep:qubit-id"]
 
 [dependencies]
 bigdecimal = { version = "^0.4", optional = true }
-chrono = { version = "^0.4", default-features = false, features = ["std"], optional = true }
 inventory = "^0.3"
-qubit-datatype = { version = "^0.15", optional = true }
+qubit-datatype = { version = "^0.16", path = "../rs-datatype", optional = true }
 qubit-id = { version = "^0.7", default-features = false, optional = true }
 thiserror = "^2.0"
+time = { version = "^0.3", default-features = false, features = ["std", "serde", "formatting", "parsing", "macros"], optional = true }
 uuid = { version = "^1.29", optional = true }
 qubit-reflect-derive = { version = "^0.2", path = "derive", optional = true }
 
 [dev-dependencies]
 criterion = "^0.8"
 trybuild = "^1.0"
+time = { version = "^0.3", default-features = false, features = ["std"] }
 
 [[test]]
 name = "integration_tests"

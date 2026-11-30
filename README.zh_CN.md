@@ -17,7 +17,7 @@
 
 ```toml
 [dependencies]
-qubit-reflect = "0.2"
+qubit-reflect = "0.3"
 ```
 
 `derive` feature 默认启用。仅需运行时功能或要为第三方类型接入反射时，请参阅[依赖功能](doc/user_guide.zh_CN.md#依赖功能)。
