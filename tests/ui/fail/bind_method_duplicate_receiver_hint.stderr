@@ -1,0 +1,5 @@
+error: duplicate `receiver` hint
+  --> tests/ui/fail/bind_method_duplicate_receiver_hint.rs:13:20
+   |
+13 |         receiver = associated
+   |                    ^^^^^^^^^^

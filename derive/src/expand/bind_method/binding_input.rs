@@ -8,6 +8,7 @@
 
 //! Parser for method binding macro inputs.
 
+use proc_macro2::Span;
 use syn::ExprPath;
 use syn::Result;
 use syn::Token;
@@ -17,6 +18,14 @@ use syn::parse::Parse;
 use syn::parse::ParseStream;
 
 use super::trait_binding_hint::TraitBindingHint;
+
+/// Explicitly identifies which signature input acts as the receiver.
+pub(super) enum ReceiverHint {
+    /// The associated function's first parameter is the receiver.
+    Associated,
+    /// The first signature parameter is the receiver.
+    First,
+}
 
 /// Parsed inputs controlling one method binding expansion.
 pub(super) struct BindingInput {
@@ -30,6 +39,8 @@ pub(super) struct BindingInput {
     pub(super) thread_safe: bool,
     /// Optional reflected or external trait identity for trait methods.
     pub(super) trait_binding: Option<TraitBindingHint>,
+    /// Optional explicit receiver selection.
+    pub(super) receiver: Option<ReceiverHint>,
 }
 
 impl Parse for BindingInput {
@@ -46,11 +57,15 @@ impl Parse for BindingInput {
     fn parse(input: ParseStream<'_>) -> Result<Self> {
         let method = input.parse()?;
         input.parse::<Token![as]>()?;
-        let thread_safe = input.peek(syn::Ident) && input.fork().parse::<syn::Ident>()? == "thread_safe";
+        let thread_safe =
+            input.peek(syn::Ident) && input.fork().parse::<syn::Ident>()? == "thread_safe";
         if thread_safe {
             let mode = input.parse::<syn::Ident>()?;
             if mode != "thread_safe" {
-                return Err(syn::Error::new_spanned(mode, "expected `thread_safe` adapter mode"));
+                return Err(syn::Error::new_spanned(
+                    mode,
+                    "expected `thread_safe` adapter mode",
+                ));
             }
         }
         let asynchronous = input.peek(Token![async]);
@@ -64,24 +79,59 @@ impl Parse for BindingInput {
                 "expected a function pointer signature such as `fn(&T) -> U`",
             ));
         };
-        let trait_binding = if input.peek(Token![,]) {
+        let mut trait_binding = None;
+        let mut receiver = None;
+        let mut receiver_span = None;
+        while input.peek(Token![,]) {
             input.parse::<Token![,]>()?;
             let name = input.parse::<syn::Ident>()?;
             input.parse::<Token![=]>()?;
-            let path = input.parse::<syn::Path>()?;
             match name.to_string().as_str() {
-                "reflected_trait" => Some(TraitBindingHint::Reflected(path)),
-                "external_trait" => Some(TraitBindingHint::External(path)),
+                "receiver" => {
+                    let mode = input.parse::<syn::Ident>()?;
+                    if receiver.is_some() {
+                        return Err(syn::Error::new_spanned(mode, "duplicate `receiver` hint"));
+                    }
+                    receiver = Some(match mode.to_string().as_str() {
+                        "associated" => ReceiverHint::Associated,
+                        "first" => ReceiverHint::First,
+                        _ => {
+                            return Err(syn::Error::new_spanned(
+                                mode,
+                                "expected `receiver = associated` or `receiver = first`",
+                            ));
+                        }
+                    });
+                    receiver_span = Some(mode.span());
+                }
+                "reflected_trait" | "external_trait" => {
+                    let path = input.parse::<syn::Path>()?;
+                    if trait_binding.is_some() {
+                        return Err(syn::Error::new_spanned(
+                            name,
+                            "duplicate or conflicting trait identity hints",
+                        ));
+                    }
+                    trait_binding = Some(if name == "reflected_trait" {
+                        TraitBindingHint::Reflected(path)
+                    } else {
+                        TraitBindingHint::External(path)
+                    });
+                }
                 _ => {
                     return Err(syn::Error::new_spanned(
                         name,
-                        "expected `reflected_trait = TraitPath` or `external_trait = Handle`",
+                        "expected `receiver = associated`, `receiver = first`, `reflected_trait = TraitPath`, or `external_trait = Handle`",
                     ));
                 }
             }
-        } else {
-            None
-        };
+        }
+        if receiver.is_some() && signature.inputs.is_empty() {
+            return Err(syn::Error::new(
+                receiver_span.unwrap_or_else(Span::call_site),
+                "an explicit receiver requires a first function parameter",
+            ));
+        }
         if !input.is_empty() {
             return Err(input.error("unexpected tokens after the method signature"));
         }
@@ -91,6 +141,7 @@ impl Parse for BindingInput {
             asynchronous,
             thread_safe,
             trait_binding,
+            receiver,
         })
     }
 }
