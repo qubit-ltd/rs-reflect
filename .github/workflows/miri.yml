@@ -13,14 +13,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+        with:
+          path: rs-reflect
       - uses: actions/checkout@v6
         with:
           repository: qubit-ltd/rs-datatype
           ref: d536eca31db43939bde8ce0ec3503fcb5daa237f
-          path: ../rs-datatype
+          path: rs-datatype
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           toolchain: nightly-2026-06-05
           components: miri
       - name: Check borrowed value boundaries with Miri
-        run: ./scripts/check-miri.sh
+        run: ./rs-reflect/scripts/check-miri.sh
