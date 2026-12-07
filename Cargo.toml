@@ -55,11 +55,12 @@ qubit-types = ["dep:qubit-datatype", "dep:qubit-id"]
 [dependencies]
 bigdecimal = { version = "^0.4", optional = true }
 inventory = "^0.3"
-qubit-datatype = { version = "^0.16", path = "../rs-datatype", optional = true }
-qubit-id = { version = "^0.7", default-features = false, optional = true }
 thiserror = "^2.0"
 time = { version = "^0.3", default-features = false, features = ["std", "serde", "formatting", "parsing", "macros"], optional = true }
 uuid = { version = "^1.29", optional = true }
+
+qubit-datatype = { version = "^0.16", optional = true }
+qubit-id = { version = "^0.7", default-features = false, optional = true }
 qubit-reflect-derive = { version = "^0.2", path = "derive", optional = true }
 
 [dev-dependencies]

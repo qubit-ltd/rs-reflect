@@ -10,7 +10,7 @@ nested-enum-members = []
 wire-names = []
 
 [dependencies]
-async-trait = "0.1"
-qubit-reflect = { path = "../../.." }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+async-trait = "^0.1"
+qubit-reflect = { path = "../../..", version = "^0.3" }
+serde = { version = "^1.0", features = ["derive"] }
+serde_json = "^1.0"
