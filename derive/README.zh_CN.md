@@ -23,7 +23,7 @@ qubit-reflect = "0.3"
 ```toml
 [dependencies]
 qubit-reflect = { version = "0.3", default-features = false }
-qubit-reflect-derive = "0.2"
+qubit-reflect-derive = "0.3"
 ```
 
 runtime 与 derive 版本应保持一致。生成代码会调用带版本号的内部 `__private::codegen_v4` 协议；它是实现边界，不是应用 API。

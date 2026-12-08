@@ -371,7 +371,7 @@ trait 方法绑定时使用显式身份提示。对本地反射 trait，`reflect
 ```toml
 [dependencies]
 qubit-reflect = { version = "0.3", default-features = false }
-qubit-reflect-derive = "0.2"
+qubit-reflect-derive = "0.3"
 ```
 
 直接使用 derive crate 时，要让它和匹配版本的 runtime 配套。大多数应用直接使用默认启用 `derive` 的 `qubit-reflect` 即可。

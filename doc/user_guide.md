@@ -380,7 +380,7 @@ The default feature set includes `derive`. A runtime-only crate can disable defa
 ```toml
 [dependencies]
 qubit-reflect = { version = "0.3", default-features = false }
-qubit-reflect-derive = "0.2"
+qubit-reflect-derive = "0.3"
 ```
 
 When using the derive crate directly, keep it paired with the matching runtime version. Most applications should use the default `derive` feature instead.
