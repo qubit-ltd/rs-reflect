@@ -9,7 +9,6 @@
     ".infra/bin/dependency-update.sh",
     ".infra/bin/infra-tool.sh",
     ".infra/bin/prepare-local-path-dependencies.sh",
-    ".infra/bin/project-ci-check.sh",
     ".infra/bin/style-check.sh",
     ".infra/bin/update-infra.sh",
     ".infra/ci/cargo-matrix.json",
