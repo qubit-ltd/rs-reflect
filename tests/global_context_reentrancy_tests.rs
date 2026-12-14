@@ -7,8 +7,10 @@
 // =============================================================================
 
 use std::fs;
+use std::io::Read;
 use std::io::Write;
 use std::process::Command;
+use std::process::ExitStatus;
 use std::process::Stdio;
 use std::thread;
 use std::time::Duration;
@@ -23,7 +25,9 @@ impl Reflect for ReentrantFixture {
     fn __reflect_registration() -> &'static TypeRegistration<Self> {
         if let Some(path) = std::env::var_os("QUBIT_REFLECT_REENTRANCY_MARKER") {
             let mut marker = fs::File::create(path).expect("create callback marker");
-            marker.write_all(b"callback-entered").expect("write callback marker");
+            marker
+                .write_all(b"callback-entered")
+                .expect("write callback marker");
             let _ = qubit_reflect::ReflectionContext::global().types();
         }
         static REGISTRATION: TypeRegistration<ReentrantFixture> = TypeRegistration::new();
@@ -35,26 +39,63 @@ qubit_reflect::__private::codegen_v4::registration::submit_type!(ReentrantFixtur
 
 #[test]
 fn test_public_registration_callback_reentry_child() {
-    if std::env::var_os("QUBIT_REFLECT_REENTRANCY_CHILD").is_none() {
+    let Some(mode) = std::env::var_os("QUBIT_REFLECT_REENTRANCY_CHILD") else {
         return;
-    }
-    let panic = match std::panic::catch_unwind(|| qubit_reflect::ReflectionContext::global().types()) {
-        Ok(_) => panic!("recursive global initialization must panic"),
-        Err(panic) => panic,
     };
-    assert!(
-        panic
-            .downcast_ref::<String>()
-            .is_some_and(|message| { message == "recursive global reflection context initialization" })
-            || panic
-                .downcast_ref::<&str>()
-                .is_some_and(|message| { *message == "recursive global reflection context initialization" }),
-        "unexpected panic payload: {panic:?}"
-    );
+    match mode.to_str().expect("child mode is valid UTF-8") {
+        "reentry" => {
+            let panic = match std::panic::catch_unwind(|| {
+                qubit_reflect::ReflectionContext::global().types()
+            }) {
+                Ok(_) => panic!("recursive global initialization must panic"),
+                Err(panic) => panic,
+            };
+            assert!(
+                panic.downcast_ref::<String>().is_some_and(|message| {
+                    message == "recursive global reflection context initialization"
+                }) || panic.downcast_ref::<&str>().is_some_and(|message| {
+                    *message == "recursive global reflection context initialization"
+                }),
+                "unexpected panic payload: {panic:?}"
+            );
+        }
+        "failure" => {
+            let path = std::env::var_os("QUBIT_REFLECT_REENTRANCY_MARKER")
+                .expect("failure mode requires marker path");
+            fs::write(path, b"child-failed-after-marker").expect("write failure marker");
+            eprintln!("known child diagnostic before exit");
+            std::process::exit(23);
+        }
+        "timeout" => {
+            let path = std::env::var_os("QUBIT_REFLECT_REENTRANCY_MARKER")
+                .expect("timeout mode requires marker path");
+            fs::write(path, b"child-timed-out-after-marker").expect("write timeout marker");
+            loop {
+                thread::sleep(Duration::from_secs(1));
+            }
+        }
+        _ => panic!("unknown child mode"),
+    }
 }
 
-#[test]
-fn test_public_registration_callback_reentry_is_bounded() {
+struct ChildOutput {
+    status: ExitStatus,
+    timed_out: bool,
+    stdout: Vec<u8>,
+    stderr: Vec<u8>,
+    marker_contents: Option<Vec<u8>>,
+    marker_removed: bool,
+}
+
+fn drain<R: Read + Send + 'static>(mut reader: R) -> thread::JoinHandle<Vec<u8>> {
+    thread::spawn(move || {
+        let mut output = Vec::new();
+        reader.read_to_end(&mut output).expect("read child output");
+        output
+    })
+}
+
+fn run_child(mode: &str, timeout: Duration) -> ChildOutput {
     let marker = std::env::temp_dir().join(format!(
         "qubit-reflect-reentrancy-{}-{}",
         std::process::id(),
@@ -67,33 +108,86 @@ fn test_public_registration_callback_reentry_is_bounded() {
         .arg("--exact")
         .arg("test_public_registration_callback_reentry_child")
         .arg("--nocapture")
-        .env("QUBIT_REFLECT_REENTRANCY_CHILD", "1")
+        .env("QUBIT_REFLECT_REENTRANCY_CHILD", mode)
         .env("QUBIT_REFLECT_REENTRANCY_MARKER", &marker)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .expect("start isolated child test");
-    let deadline = Instant::now() + Duration::from_secs(5);
-    let timed_out = loop {
+    let stdout = drain(child.stdout.take().expect("child stdout pipe"));
+    let stderr = drain(child.stderr.take().expect("child stderr pipe"));
+
+    let deadline = Instant::now() + timeout;
+    let (status, timed_out) = loop {
         if let Some(status) = child.try_wait().expect("poll child") {
-            assert!(status.success(), "child exited unsuccessfully: {status}");
-            break false;
+            break (status, false);
         }
         if Instant::now() >= deadline {
-            child.kill().expect("kill timed-out child");
-            child.wait().expect("reap timed-out child");
-            break true;
+            let _ = child.kill();
+            break (child.wait().expect("reap timed-out child"), true);
         }
         thread::sleep(Duration::from_millis(10));
     };
-    let output = child.wait_with_output().expect("collect child output");
+
+    let stdout = stdout.join().expect("join stdout reader");
+    let stderr = stderr.join().expect("join stderr reader");
     let marker_contents = fs::read(&marker).ok();
-    let _ = fs::remove_file(&marker);
+    let marker_removed = fs::remove_file(&marker).is_ok();
+
+    ChildOutput {
+        status,
+        timed_out,
+        stdout,
+        stderr,
+        marker_contents,
+        marker_removed,
+    }
+}
+
+#[test]
+fn test_public_registration_callback_reentry_is_bounded() {
+    let output = run_child("reentry", Duration::from_secs(5));
     assert!(
-        !timed_out
-            && marker_contents.as_deref() == Some(b"callback-entered")
-            && String::from_utf8_lossy(&output.stderr).contains("recursive global reflection context initialization"),
-        "expected callback marker followed by the fixed diagnostic before the deadline; marker={marker_contents:?}, timed_out={timed_out}, stderr={}",
+        output.status.success()
+            && !output.timed_out
+            && output.marker_contents.as_deref() == Some(b"callback-entered")
+            && output.marker_removed
+            && String::from_utf8_lossy(&output.stderr)
+                .contains("recursive global reflection context initialization"),
+        "expected callback marker and reentry diagnostic before the deadline; status={}, timed_out={}, marker={:?}, stdout={}, stderr={}",
+        output.status,
+        output.timed_out,
+        output.marker_contents,
+        String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
+}
+
+#[test]
+fn test_child_failure_collects_diagnostic_and_removes_marker() {
+    let output = run_child("failure", Duration::from_secs(5));
+    assert_eq!(output.status.code(), Some(23));
+    assert!(!output.timed_out);
+    assert_eq!(
+        output.marker_contents.as_deref(),
+        Some(b"child-failed-after-marker".as_slice())
+    );
+    assert!(output.marker_removed);
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("known child diagnostic before exit"),
+        "expected child diagnostic in stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+fn test_child_timeout_is_killed_reaped_and_marker_removed() {
+    let output = run_child("timeout", Duration::from_millis(100));
+    assert!(output.timed_out);
+    assert!(!output.status.success());
+    assert_eq!(
+        output.marker_contents.as_deref(),
+        Some(b"child-timed-out-after-marker".as_slice())
+    );
+    assert!(output.marker_removed);
 }
