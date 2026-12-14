@@ -680,8 +680,11 @@ impl<'ctx> ConstructionDescriptor<'ctx> {
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum ConstructionError {
-    #[doc = "The reflection context could not resolve construction metadata."]
-    Context(crate::runtime::error::ContextError),
+    /// The reflection context could not resolve construction metadata.
+    Context(
+        /// Error encountered while resolving context construction metadata.
+        crate::runtime::error::ContextError,
+    ),
     /// No construction provider is registered for the target.
     MissingProvider,
     /// More than one provider matches the target.
@@ -775,8 +778,11 @@ impl std::error::Error for ConstructionError {}
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum UpdateError {
-    #[doc = "The reflection context could not resolve update metadata."]
-    Context(crate::runtime::error::ContextError),
+    /// The reflection context could not resolve update metadata.
+    Context(
+        /// Error encountered while resolving context update metadata.
+        crate::runtime::error::ContextError,
+    ),
     /// The supplied base value has the wrong Rust type.
     BaseTypeMismatch(
         /// Expected and actual base type identities.

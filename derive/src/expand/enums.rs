@@ -573,6 +573,7 @@ fn tuple_field_patterns(
     let mut definitions = vec![quote! {
         macro_rules! #final_macro {
             ($value:expr, $binding:ident; $($prefix:tt)*) => {
+                #[allow(unreachable_patterns)]
                 match $value {
                     Self::#variant_name($($prefix)* $binding, ..) => $binding,
                     _ => ::core::unreachable!("field is only active for its variant"),
