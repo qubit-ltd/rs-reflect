@@ -18,6 +18,66 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  rustdoc-feature-matrix:
+    name: Rustdoc feature matrix (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: default features
+            feature_args: ""
+          - name: no default features
+            feature_args: "--no-default-features"
+          - name: all features
+            feature_args: "--all-features"
+    env:
+      CARGO_BUILD_JOBS: 1
+      RS_INFRA_REUSE_CARGO_TARGET_DIR: "1"
+      RS_INFRA_CARGO_RUN: "0"
+    steps:
+      - uses: actions/checkout@v6
+      - name: Configure Cargo target directory
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/target"
+          echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE/target" >> "$GITHUB_ENV"
+      - name: Check centralized infrastructure snapshot
+        run: ./update-infra.sh --check
+      - name: Prepare pinned local path dependencies
+        run: ./scripts/prepare-local-path-dependencies.sh
+      - name: Install configured Rust toolchain
+        run: ./.infra/bin/rust-toolchain.sh install --field build_toolchain --component rust-src
+      - name: Build crate documentation
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: |
+          toolchain=$(python3 -c 'import tomllib; from pathlib import Path; print(tomllib.loads(Path(".infra/tools/defaults.toml").read_text())["build_toolchain"])')
+          cargo "+${toolchain}" doc --locked -p qubit-reflect --no-deps ${{ matrix.feature_args }}
+
+  public-consumer:
+    name: Public external consumer contract
+    runs-on: ubuntu-latest
+    env:
+      CARGO_BUILD_JOBS: 1
+      RS_INFRA_REUSE_CARGO_TARGET_DIR: "1"
+      RS_INFRA_CARGO_RUN: "0"
+    steps:
+      - uses: actions/checkout@v6
+      - name: Configure Cargo target directory
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/target"
+          echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE/target" >> "$GITHUB_ENV"
+      - name: Check centralized infrastructure snapshot
+        run: ./update-infra.sh --check
+      - name: Prepare pinned local path dependencies
+        run: ./scripts/prepare-local-path-dependencies.sh
+      - name: Install configured Rust toolchain
+        run: ./.infra/bin/rust-toolchain.sh install --field build_toolchain --component rust-src
+      - name: Compile and run the in-crate public consumer contract
+        run: |
+          toolchain=$(python3 -c 'import tomllib; from pathlib import Path; print(tomllib.loads(Path(".infra/tools/defaults.toml").read_text())["build_toolchain"])')
+          cargo "+${toolchain}" test --locked -p qubit-reflect --test public_consumer_vnext_contract_tests --all-features
+
   rust-ci:
     name: Rust CI
     runs-on: ubuntu-latest
@@ -44,23 +104,8 @@ jobs:
           echo "RUSTUP_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
       - name: Check dependency baseline
         run: ./.infra/bin/dependency-update.sh --check
-      - name: Run strict Rustdoc feature matrix
-        run: |
-          toolchain=$(python3 -c 'import tomllib; from pathlib import Path; print(tomllib.loads(Path(".infra/tools/defaults.toml").read_text())["build_toolchain"])')
-          for feature_args in default no-default all; do
-            case "$feature_args" in
-              default) args=() ;;
-              no-default) args=(--no-default-features) ;;
-              all) args=(--all-features) ;;
-            esac
-            RUSTDOCFLAGS="-D warnings" cargo "+${toolchain}" doc --locked -p qubit-reflect --no-deps "${args[@]}"
-          done
       - name: Run configured quality checks
         run: ./.infra/bin/ci-check.sh --only=style,clippy,coverage-cfg-clippy,verify,strict-doc,readme,feature-matrix,fuzz,audit
-      - name: Run external consumer contract
-        run: |
-          toolchain=$(python3 -c 'import tomllib; from pathlib import Path; print(tomllib.loads(Path(".infra/tools/defaults.toml").read_text())["build_toolchain"])')
-          cargo "+${toolchain}" test --locked --test public_consumer_vnext_contract_tests --all-features
 
   coverage:
     name: Project coverage
@@ -160,8 +205,8 @@ jobs:
 
   pages:
     name: Build Pages site
-    if: ${{ always() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && needs.rust-ci.result == 'success' && needs.coverage-reports.result == 'success' }}
-    needs: [rust-ci, coverage-reports]
+    if: ${{ always() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && needs.rust-ci.result == 'success' && needs.rustdoc-feature-matrix.result == 'success' && needs.public-consumer.result == 'success' && needs.coverage-reports.result == 'success' }}
+    needs: [rust-ci, rustdoc-feature-matrix, public-consumer, coverage-reports]
     outputs:
       deploy: ${{ steps.pages-config.outputs.deploy }}
     runs-on: ubuntu-latest
