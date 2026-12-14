@@ -1,4 +1,4 @@
-error[E0277]: the trait bound `dyn Service: qubit_reflect::value::ValueForRef<Local>` is not satisfied
+error[E0277]: the trait bound `dyn Service: ValueForRef<Local>` is not satisfied
   --> tests/ui/fail/dyn_trait_dynamic_value_tests.rs:18:38
    |
 18 |     let _ = DynamicRef::<Local>::new(value);
@@ -14,9 +14,11 @@ help: the following other types implement trait `Reflect`
 ...
    | impl Reflect for dyn std::any::Any {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `dyn Any`
-   = note: required for `dyn Service` to implement `qubit_reflect::value::ValueForRef<Local>`
-note: required by a bound in `qubit_reflect::value::DynamicRef::<'a, M>::new`
+   = note: required for `dyn Service` to implement `ValueForRef<Local>`
+note: required by a bound in `DynamicRef::<'a, M>::new`
   --> src/runtime/value/borrowed.rs
    |
+   | impl<'a, M: ValueMode> DynamicRef<'a, M> {
+...
    |     pub fn new<T: ValueForRef<M> + ?Sized>(value: &'a T) -> Self {
    |                   ^^^^^^^^^^^^^^ required by this bound in `DynamicRef::<'a, M>::new`

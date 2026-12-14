@@ -12,7 +12,7 @@ error[E0277]: the trait bound `NotClone: Clone` is not satisfied
 16 | register_capability!(NotClone: CloneCapability);
    |                      ^^^^^^^^ the trait `Clone` is not implemented for `NotClone`
    |
-note: required by a bound in `register_clone`
+note: required by a bound in `qubit_reflect::__private::codegen_v4::capability::register_clone`
   --> src/private/codegen_v4/capability.rs
    |
    | pub fn register_clone<T: crate::runtime::descriptor::Reflect + std::clone::Clone + 'static>(

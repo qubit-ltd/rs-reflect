@@ -3,21 +3,30 @@ error[E0432]: unresolved import `qubit_reflect::capability::CapabilityKey`
    |
 11 | use qubit_reflect::capability::CapabilityKey;
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^-------------
-   |     |                          |
-   |     |                          help: a similar name exists in the module: `Capabilities`
-   |     no `CapabilityKey` in `capability`
+   |                                |
+   |                                no `CapabilityKey` in `capability`
+   |
+help: a similar name exists in the module
+   |
+11 - use qubit_reflect::capability::CapabilityKey;
+11 + use qubit_reflect::capability::Capabilities;
+   |
 
 error[E0432]: unresolved import `qubit_reflect::context::ReflectRegistry`
   --> tests/ui/fail/removed_v3_facade_names.rs:12:5
    |
 12 | use qubit_reflect::context::ReflectRegistry;
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no `ReflectRegistry` in `context`
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^---------------
+   |                             |
+   |                             no `ReflectRegistry` in `context`
 
 error[E0432]: unresolved import `qubit_reflect::descriptor::ReflectedType`
   --> tests/ui/fail/removed_v3_facade_names.rs:13:5
    |
 13 | use qubit_reflect::descriptor::ReflectedType;
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no `ReflectedType` in `descriptor`
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^-------------
+   |                                |
+   |                                no `ReflectedType` in `descriptor`
 
 error[E0599]: no method named `require_type_by_name` found for reference `&ReflectionContext` in the current scope
   --> tests/ui/fail/removed_v3_facade_names.rs:16:21
