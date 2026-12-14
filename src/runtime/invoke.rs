@@ -461,20 +461,22 @@ impl<'call> PinnedReceiver<'call> {
             PinnedReceiverKind::Shared(mut holder)
                 if ErasedPinnedReceiver::type_id(holder.as_ref()) == TypeId::of::<T>() =>
             {
-                // SAFETY: `ErasedPinnedReceiver` is private and only the two holder
-                // structs in this module implement it. This receiver's exact TypeId
-                // matches T, so the holder pointer has `PinnedSharedHolder<T>` layout;
-                // its typed Pin field retains any DST metadata.
+                // SAFETY: `ErasedPinnedReceiver` is private and only the two
+                // holder structs in this module implement it. This receiver's
+                // exact TypeId matches T, so the holder pointer has
+                // `PinnedSharedHolder<T>` layout; its typed Pin field retains
+                // any DST metadata.
                 let holder = unsafe { &*(holder.holder_ptr() as *const PinnedSharedHolder<'call, T>) };
                 Some(holder.receiver)
             }
             PinnedReceiverKind::Mutable(mut holder)
                 if ErasedPinnedReceiver::type_id(holder.as_ref()) == TypeId::of::<T>() =>
             {
-                // SAFETY: `ErasedPinnedReceiver` is private and only the two holder
-                // structs in this module implement it. This receiver's exact TypeId
-                // matches T, so the holder pointer has `PinnedMutableHolder<T>` layout;
-                // its typed Pin field retains any DST metadata.
+                // SAFETY: `ErasedPinnedReceiver` is private and only the two
+                // holder structs in this module implement it. This receiver's
+                // exact TypeId matches T, so the holder pointer has
+                // `PinnedMutableHolder<T>` layout; its typed Pin field retains
+                // any DST metadata.
                 let holder = unsafe { &mut *(holder.holder_ptr() as *mut PinnedMutableHolder<'call, T>) };
                 holder.receiver.take().map(Pin::into_ref)
             }
@@ -496,10 +498,11 @@ impl<'call> PinnedReceiver<'call> {
             PinnedReceiverKind::Mutable(mut holder)
                 if ErasedPinnedReceiver::type_id(holder.as_ref()) == TypeId::of::<T>() =>
             {
-                // SAFETY: `ErasedPinnedReceiver` is private and only the two holder
-                // structs in this module implement it. This receiver's exact TypeId
-                // matches T, so the holder pointer has `PinnedMutableHolder<T>` layout;
-                // its typed Pin field retains any DST metadata.
+                // SAFETY: `ErasedPinnedReceiver` is private and only the two
+                // holder structs in this module implement it. This receiver's
+                // exact TypeId matches T, so the holder pointer has
+                // `PinnedMutableHolder<T>` layout; its typed Pin field retains
+                // any DST metadata.
                 let holder = unsafe { &mut *(holder.holder_ptr() as *mut PinnedMutableHolder<'call, T>) };
                 holder.receiver.take()
             }

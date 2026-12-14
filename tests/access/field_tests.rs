@@ -91,8 +91,8 @@ fn test_private_field_requires_unsafe_visibility_bypass() {
     unsafe { field.set_unsafe(&mut account, String::from("replaced")) }.unwrap();
     assert_eq!(account.secret, "replaced");
 
-    // SAFETY: the test owns the account; this checks that bypassing visibility does
-    // not bypass field-type validation.
+    // SAFETY: the test owns the account; this checks that bypassing visibility
+    // does not bypass field-type validation.
     let error = unsafe { field.get_unsafe::<_, u32>(&account) }
         .expect_err("the requested type must match the field's declared type");
     let FieldAccessError::ValueTypeMismatch(mismatch) = error else {

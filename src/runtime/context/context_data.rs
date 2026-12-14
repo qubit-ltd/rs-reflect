@@ -180,8 +180,9 @@ impl ContextData {
                 type_definitions.insert(metadata.id, *metadata);
             }
             for metadata in registration.trait_definitions() {
-                // Source paths are lookup candidates and display metadata. Multiple
-                // typed trait handles may legitimately retain the same spelling.
+                // Source paths are lookup candidates and display metadata.
+                // Multiple typed trait handles may legitimately retain the same
+                // spelling.
                 trait_definition_ids_by_path.insert(metadata.path, metadata.id);
                 let origins = trait_definition_origins.entry(metadata.id).or_default();
                 origins.push(registration.origin().clone());

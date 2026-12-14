@@ -647,7 +647,8 @@ impl<Owner: 'static, Value: 'static> FieldAdapter for TypedFieldAdapter<Owner, V
     ///
     /// * `owner` — erased pointer to the uniquely borrowed owner value.
     unsafe fn mut_ptr(&self, owner: *mut ()) -> Option<*mut ()> {
-        // SAFETY: the descriptor checks the owner TypeId and has exclusive access.
+        // SAFETY: the descriptor checks the owner TypeId and has exclusive
+        // access.
         let owner = unsafe { &mut *owner.cast::<Owner>() };
         Some((self.get_mut)(owner) as *mut Value as *mut ())
     }
@@ -804,9 +805,11 @@ mod tests {
         let variant_adapter = TypedFieldAdapter::for_variant(pointer_ref, pointer_mut, pointer_variant_identity);
 
         let mut owner = PointerOwner { value: 17 };
-        // SAFETY: both pointers refer to the exact owner type expected by this adapter.
+        // SAFETY: both pointers refer to the exact owner type expected by this
+        // adapter.
         let shared = unsafe { POINTER_ADAPTER.ref_ptr((&owner as *const PointerOwner).cast()).unwrap() };
-        // SAFETY: the mutable pointer is unique and refers to the exact owner type.
+        // SAFETY: the mutable pointer is unique and refers to the exact owner
+        // type.
         let mutable = unsafe {
             POINTER_ADAPTER
                 .mut_ptr((&mut owner as *mut PointerOwner).cast())

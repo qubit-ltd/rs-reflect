@@ -230,7 +230,8 @@ impl<Owner: Reflect + ValueForRef<Local> + 'static> VariantAdapter for TypedVari
     ///
     /// Returns true when the owner value matches this variant.
     unsafe fn is_active(&self, value: *const ()) -> bool {
-        // SAFETY: the caller checks the owner TypeId before invoking the adapter.
+        // SAFETY: the caller checks the owner TypeId before invoking the
+        // adapter.
         (self.is_active)(unsafe { &*value.cast::<Owner>() })
     }
 

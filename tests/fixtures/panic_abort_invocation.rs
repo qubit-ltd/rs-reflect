@@ -8,8 +8,8 @@
 //! Compile fixture for invocation behavior in `panic = "abort"` builds.
 
 use std::sync::Arc;
-use qubit_atomic::atomic::primitive::AtomicUsize;
 
+use qubit_atomic::atomic::primitive::AtomicUsize;
 #[cfg(panic = "abort")]
 use qubit_reflect::Invocation;
 use qubit_reflect::Reflect;

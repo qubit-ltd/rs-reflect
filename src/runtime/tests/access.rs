@@ -277,8 +277,8 @@ inventory::submit! {
 }
 
 unsafe fn active_choice_variant(value: *const ()) -> VariantIdentity {
-    // SAFETY: FieldDescriptor checks the Choice owner TypeId before calling this
-    // adapter.
+    // SAFETY: FieldDescriptor checks the Choice owner TypeId before calling
+    // this adapter.
     match unsafe { &*value.cast::<Choice>() } {
         Choice::Count(_) => COUNT_VARIANT.identity(),
         Choice::Nothing => NOTHING_VARIANT.identity(),
@@ -447,11 +447,11 @@ fn test_context_shape_registrations_drive_descriptor_collections() {
 fn test_dynamically_sized_adapter_keeps_dst_out_of_typed_pointer_access() {
     assert_eq!(DST_ADAPTER.owner().type_id, std::any::TypeId::of::<[u8]>());
     assert_eq!(DST_ADAPTER.value().type_id, std::any::TypeId::of::<[u8]>());
-    // SAFETY: this adapter is deliberately dynamic-only and never dereferences raw
-    // pointers.
+    // SAFETY: this adapter is deliberately dynamic-only and never dereferences
+    // raw pointers.
     assert!(unsafe { DST_ADAPTER.ref_ptr(std::ptr::null()) }.is_none());
-    // SAFETY: this adapter is deliberately dynamic-only and never dereferences raw
-    // pointers.
+    // SAFETY: this adapter is deliberately dynamic-only and never dereferences
+    // raw pointers.
     assert!(unsafe { DST_ADAPTER.mut_ptr(std::ptr::null_mut()) }.is_none());
 }
 

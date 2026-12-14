@@ -360,7 +360,8 @@ fn test_field_variant_and_trait_impl_lookups_report_exact_results() {
     assert!(other_type.find_trait_impl(application).unwrap().is_none());
     assert!(other_type.trait_impl(application).is_err());
 
-    // Read retained fixture fields so the integration fixture stays warning-free.
+    // Read retained fixture fields so the integration fixture stays
+    // warning-free.
     assert_eq!(value.hidden, 9);
     let BoundaryChoice::Counted { count } = (BoundaryChoice::Counted { count: 2 }) else {
         panic!("the fixture expression constructs Counted");

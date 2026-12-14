@@ -403,8 +403,9 @@ impl<T: Reflect + ?Sized> ValueForRefInternal<Local> for T {
         if value.type_id() != TypeId::of::<Self>() {
             return None;
         }
-        // SAFETY: only `MutHolder<T>` and its forwarding views report this type ID;
-        // the pointer is forwarded unchanged and therefore has the matching layout.
+        // SAFETY: only `MutHolder<T>` and its forwarding views report this type
+        // ID; the pointer is forwarded unchanged and therefore has the matching
+        // layout.
         unsafe { (*(value.holder_ptr() as *const MutHolder<'a, Self>)).0.as_deref() }
     }
     /// Consumes the erased shared holder and recovers the borrow, returning the
@@ -420,8 +421,9 @@ impl<T: Reflect + ?Sized> ValueForRefInternal<Local> for T {
         if value.type_id() != TypeId::of::<Self>() {
             return Err(value);
         }
-        // SAFETY: as above, the type ID and mutable-kind discriminator establish the
-        // concrete holder layout. The erased object lifetime is exactly `'a`.
+        // SAFETY: as above, the type ID and mutable-kind discriminator
+        // establish the concrete holder layout. The erased object lifetime is
+        // exactly `'a`.
         Ok(unsafe {
             if value.is_mutable() {
                 (*(value.holder_ptr() as *const MutHolder<'a, Self>))
@@ -476,8 +478,9 @@ impl<T: Reflect + Sync + ?Sized> ValueForRefInternal<ThreadSafe> for T {
         if value.type_id() != TypeId::of::<Self>() {
             return None;
         }
-        // SAFETY: only `MutHolder<T>` and its forwarding views report this type ID;
-        // the pointer is forwarded unchanged and therefore has the matching layout.
+        // SAFETY: only `MutHolder<T>` and its forwarding views report this type
+        // ID; the pointer is forwarded unchanged and therefore has the matching
+        // layout.
         unsafe { (*(value.holder_ptr() as *const MutHolder<'a, Self>)).0.as_deref() }
     }
     /// Consumes the erased shared holder and recovers the borrow, returning the
@@ -495,8 +498,9 @@ impl<T: Reflect + Sync + ?Sized> ValueForRefInternal<ThreadSafe> for T {
         if value.type_id() != TypeId::of::<Self>() {
             return Err(value);
         }
-        // SAFETY: as above, the type ID and mutable-kind discriminator establish the
-        // concrete holder layout. The erased object lifetime is exactly `'a`.
+        // SAFETY: as above, the type ID and mutable-kind discriminator
+        // establish the concrete holder layout. The erased object lifetime is
+        // exactly `'a`.
         Ok(unsafe {
             if value.is_mutable() {
                 (*(value.holder_ptr() as *const MutHolder<'a, Self>))
@@ -580,8 +584,9 @@ impl<T: Reflect + ?Sized> ValueForMutInternal<Local> for T {
         if value.type_id() != TypeId::of::<Self>() {
             return None;
         }
-        // SAFETY: only `MutHolder<T>` and its forwarding views report this type ID;
-        // the pointer is forwarded unchanged and therefore has the matching layout.
+        // SAFETY: only `MutHolder<T>` and its forwarding views report this type
+        // ID; the pointer is forwarded unchanged and therefore has the matching
+        // layout.
         unsafe { (*(value.holder_ptr_mut() as *mut MutHolder<'a, Self>)).0.as_deref_mut() }
     }
     /// Consumes the erased mutable holder and recovers its borrow, returning
@@ -597,12 +602,13 @@ impl<T: Reflect + ?Sized> ValueForMutInternal<Local> for T {
         if value.type_id() != TypeId::of::<Self>() {
             return Err(value);
         }
-        // SAFETY: the type ID is checked and `holder_ptr_mut` forwards the concrete
-        // `MutHolder<T>` address; exclusive access to `value` preserves aliasing rules.
-        // SAFETY: the private `ErasedMut` implementations report a type ID only
-        // for a matching `MutHolder<T>` and forward this pointer only through an
-        // active exclusive reborrow chain. The erased object's lifetime `'a` is
-        // bounded by the borrow stored in that holder.
+        // SAFETY: the type ID is checked and `holder_ptr_mut` forwards the
+        // concrete `MutHolder<T>` address; exclusive access to `value`
+        // preserves aliasing rules. SAFETY: the private `ErasedMut`
+        // implementations report a type ID only for a matching `MutHolder<T>`
+        // and forward this pointer only through an active exclusive reborrow
+        // chain. The erased object's lifetime `'a` is bounded by the borrow
+        // stored in that holder.
         let value_ptr = unsafe {
             let holder = &mut *(value.holder_ptr_mut() as *mut MutHolder<'a, Self>);
             holder.0.as_deref_mut().map(|value| value as *mut Self)
@@ -611,10 +617,11 @@ impl<T: Reflect + ?Sized> ValueForMutInternal<Local> for T {
             return Err(value);
         };
         // SAFETY: the pointer came from the unique mutable borrow stored in the
-        // matching holder. `value` owns that holder or carries an active exclusive
-        // reborrow of it; consuming the erased view ends this link in the reborrow
-        // chain. The erased lifetime `'a` is bounded by the original borrow, so
-        // recreating the reference for `'a` transfers the same exclusive borrow.
+        // matching holder. `value` owns that holder or carries an active
+        // exclusive reborrow of it; consuming the erased view ends this link in
+        // the reborrow chain. The erased lifetime `'a` is bounded by the
+        // original borrow, so recreating the reference for `'a` transfers the
+        // same exclusive borrow.
         drop(value);
         Ok(unsafe { &mut *value_ptr })
     }
@@ -644,8 +651,9 @@ impl<T: Reflect + Send + Sync + ?Sized> ValueForMutInternal<ThreadSafe> for T {
         if value.type_id() != TypeId::of::<Self>() {
             return None;
         }
-        // SAFETY: only `MutHolder<T>` and its forwarding views report this type ID;
-        // the pointer is forwarded unchanged and therefore has the matching layout.
+        // SAFETY: only `MutHolder<T>` and its forwarding views report this type
+        // ID; the pointer is forwarded unchanged and therefore has the matching
+        // layout.
         unsafe { (*(value.holder_ptr_mut() as *mut MutHolder<'a, Self>)).0.as_deref_mut() }
     }
     /// Consumes the erased mutable holder and recovers its borrow, returning
@@ -663,12 +671,13 @@ impl<T: Reflect + Send + Sync + ?Sized> ValueForMutInternal<ThreadSafe> for T {
         if value.type_id() != TypeId::of::<Self>() {
             return Err(value);
         }
-        // SAFETY: the type ID is checked and `holder_ptr_mut` forwards the concrete
-        // `MutHolder<T>` address; exclusive access to `value` preserves aliasing rules.
-        // SAFETY: the private `ErasedMut` implementations report a type ID only
-        // for a matching `MutHolder<T>` and forward this pointer only through an
-        // active exclusive reborrow chain. The erased object's lifetime `'a` is
-        // bounded by the borrow stored in that holder.
+        // SAFETY: the type ID is checked and `holder_ptr_mut` forwards the
+        // concrete `MutHolder<T>` address; exclusive access to `value`
+        // preserves aliasing rules. SAFETY: the private `ErasedMut`
+        // implementations report a type ID only for a matching `MutHolder<T>`
+        // and forward this pointer only through an active exclusive reborrow
+        // chain. The erased object's lifetime `'a` is bounded by the borrow
+        // stored in that holder.
         let value_ptr = unsafe {
             let holder = &mut *(value.holder_ptr_mut() as *mut MutHolder<'a, Self>);
             holder.0.as_deref_mut().map(|value| value as *mut Self)
@@ -677,10 +686,11 @@ impl<T: Reflect + Send + Sync + ?Sized> ValueForMutInternal<ThreadSafe> for T {
             return Err(value);
         };
         // SAFETY: the pointer came from the unique mutable borrow stored in the
-        // matching holder. `value` owns that holder or carries an active exclusive
-        // reborrow of it; consuming the erased view ends this link in the reborrow
-        // chain. The erased lifetime `'a` is bounded by the original borrow, so
-        // recreating the reference for `'a` transfers the same exclusive borrow.
+        // matching holder. `value` owns that holder or carries an active
+        // exclusive reborrow of it; consuming the erased view ends this link in
+        // the reborrow chain. The erased lifetime `'a` is bounded by the
+        // original borrow, so recreating the reference for `'a` transfers the
+        // same exclusive borrow.
         drop(value);
         Ok(unsafe { &mut *value_ptr })
     }

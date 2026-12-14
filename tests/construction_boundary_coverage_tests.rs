@@ -124,7 +124,8 @@ fn test_thread_safe_dynamic_updates_and_public_errors_keep_their_contract() {
         .expect("updated dynamic value retains its concrete type");
     assert_eq!(updated.count, 9);
 
-    // SAFETY: only a public u32 field is replaced with a value of the same type.
+    // SAFETY: only a public u32 field is replaced with a value of the same
+    // type.
     let unchecked = unsafe {
         descriptor.update_dynamic_unchecked(
             UpdateInput::<Local>::new(ConstructionRecord {

@@ -160,7 +160,8 @@ fn test_private_fields_require_unchecked_construction_and_update() {
         .expect_err("safe construction cannot initialize private fields");
     assert!(matches!(failure.error(), ConstructionError::Unavailable(_)));
 
-    // SAFETY: this test supplies a String satisfying the private field's invariant.
+    // SAFETY: this test supplies a String satisfying the private field's
+    // invariant.
     let value: RestrictedRecord = unsafe {
         descriptor.construct_unchecked(
             NamedFields::<Local>::new()

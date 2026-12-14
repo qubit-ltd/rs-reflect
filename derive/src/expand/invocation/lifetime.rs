@@ -196,7 +196,8 @@ mod tests {
             (quote!(Handle<dyn for<'a> Fn(&'a u8) -> u8>), false),
             (quote!(dyn for<'a> Fn(&'a u8) -> u8 + 'env), true),
             (quote!(dyn for<'a> Fn(&'env u8) -> u8), true),
-            // The HRTB binder belongs to its trait bound and must not bind this sibling.
+            // The HRTB binder belongs to its trait bound and must not bind this
+            // sibling.
             (quote!(dyn for<'a> Fn(&'a u8) -> u8 + Send + 'a), true),
             (quote!(!), false),
             (quote!(_), true),

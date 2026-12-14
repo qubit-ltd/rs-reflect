@@ -10,6 +10,7 @@
 
 use std::any::TypeId;
 use std::sync::OnceLock;
+
 use qubit_atomic::atomic::primitive::AtomicUsize;
 
 use crate::runtime::construct::ConstructField;
@@ -52,7 +53,8 @@ struct Record {
 
 #[derive(Debug, PartialEq)]
 enum Choice {
-    // Construction plans below address variant index 1, so keep index 0 in the fixture.
+    // Construction plans below address variant index 1, so keep index 0 in the
+    // fixture.
     #[allow(dead_code)]
     Empty,
     Coordinates(i32, i32),

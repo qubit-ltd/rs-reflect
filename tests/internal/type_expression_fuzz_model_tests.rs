@@ -46,8 +46,8 @@ fn test_all_added_static_roots_are_actually_visited() {
 
 #[test]
 fn test_function_signature_boundaries_stop_or_visit_the_only_child() {
-    // Root 9 has no parameters and a result; root 10 has a parameter and no result;
-    // root 11 is an empty signature.
+    // Root 9 has no parameters and a result; root 10 has a parameter and no
+    // result; root 11 is an empty signature.
     let no_arguments = type_expression_model_tests::check(&[9, 255]);
     assert_eq!(no_arguments.function_parameter_edges, 0);
     assert_eq!(no_arguments.function_result_edges, 1);

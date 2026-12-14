@@ -833,8 +833,8 @@ impl<'ctx> FieldDescriptor<'ctx> {
                 identity::<V>(),
             )));
         }
-        // SAFETY: the owner and field types were checked above; visibility is the
-        // caller's responsibility.
+        // SAFETY: the owner and field types were checked above; visibility is
+        // the caller's responsibility.
         let Some(value) = (unsafe { self.metadata.adapter.ref_ptr((target as *const T).cast()) }) else {
             return Err(FieldAccessError::Unavailable(
                 FieldAccessUnavailableReason::UnsupportedFieldShape,
@@ -869,8 +869,8 @@ impl<'ctx> FieldDescriptor<'ctx> {
                 identity::<V>(),
             )));
         }
-        // SAFETY: the owner and field types were checked above; visibility is the
-        // caller's responsibility.
+        // SAFETY: the owner and field types were checked above; visibility is
+        // the caller's responsibility.
         let Some(value) = (unsafe { self.metadata.adapter.mut_ptr((target as *mut T).cast()) }) else {
             return Err(FieldAccessError::Unavailable(
                 FieldAccessUnavailableReason::UnsupportedFieldShape,
@@ -916,8 +916,8 @@ impl<'ctx> FieldDescriptor<'ctx> {
                 value,
             ));
         }
-        // SAFETY: the owner and field types were checked above; visibility is the
-        // caller's responsibility.
+        // SAFETY: the owner and field types were checked above; visibility is
+        // the caller's responsibility.
         let Some(field) = (unsafe { self.metadata.adapter.mut_ptr((target as *mut T).cast()) }) else {
             return Err(FieldSetFailure::new(
                 FieldSetError::Unavailable(FieldAccessUnavailableReason::UnsupportedFieldShape),
@@ -1015,7 +1015,8 @@ impl<'ctx> FieldDescriptor<'ctx> {
                 value,
             ));
         };
-        // SAFETY: `field` is aligned and valid for one V as guaranteed by the adapter.
+        // SAFETY: `field` is aligned and valid for one V as guaranteed by the
+        // adapter.
         drop(unsafe { field.cast::<V>().replace(value) });
         Ok(())
     }
