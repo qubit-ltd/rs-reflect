@@ -3,39 +3,39 @@
   "checks": [
     {
       "name": "runtime-only",
-      "commands": ["check", "test", "doc-test"],
+      "commands": ["check", "test", "doc-test", "clippy"],
       "packages": ["qubit-reflect"],
       "defaultFeatures": false,
       "features": []
     },
     {
       "name": "default",
-      "commands": ["check", "test", "doc-test"],
+      "commands": ["check", "test", "doc-test", "clippy"],
       "packages": ["qubit-reflect"]
     },
     {
       "name": "root-all-features",
-      "commands": ["check", "test", "doc-test"],
+      "commands": ["check", "test", "doc-test", "clippy"],
       "packages": ["qubit-reflect"],
       "allFeatures": true
     },
     {
       "name": "derive-only",
-      "commands": ["check", "test", "doc-test"],
+      "commands": ["check", "test", "doc-test", "clippy"],
       "packages": ["qubit-reflect"],
       "defaultFeatures": false,
       "features": ["derive"]
     },
     {
       "name": "ecosystem-only",
-      "commands": ["check", "test", "doc-test"],
+      "commands": ["check", "test", "doc-test", "clippy"],
       "packages": ["qubit-reflect"],
       "defaultFeatures": false,
       "features": ["ecosystem-types"]
     },
     {
       "name": "qubit-only",
-      "commands": ["check", "test", "doc-test"],
+      "commands": ["check", "test", "doc-test", "clippy"],
       "packages": ["qubit-reflect"],
       "defaultFeatures": false,
       "features": ["qubit-types"]

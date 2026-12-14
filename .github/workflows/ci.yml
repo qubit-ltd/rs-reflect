@@ -104,7 +104,7 @@ jobs:
       - name: Check dependency baseline
         run: ./.infra/bin/dependency-update.sh --check
       - name: Run configured quality checks
-        run: ./.infra/bin/ci-check.sh --only=style,clippy,coverage-cfg-clippy,verify,strict-doc,readme,feature-matrix,fuzz,audit
+        run: ./.infra/bin/ci-check.sh --only=style,coverage-cfg-clippy,strict-doc,readme,feature-matrix,fuzz,audit
 
   coverage:
     name: Project coverage

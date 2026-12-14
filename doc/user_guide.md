@@ -116,24 +116,16 @@ fn update(customer: &mut Customer) -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(email.get::<_, String>(customer)?, "ada+75000@corp.example");
 
     let method = ty.method("raise_credit_limit")?;
+    let submitted_amount = String::from("75000");
+    let corrected_amount = submitted_amount.parse::<u64>()?;
     let (invocation_error, recovery) = match method
         .clone()
-        .invoke(Invocation::<Local>::on_mut(customer).arg(String::from("75000")))
+        .invoke(Invocation::<Local>::on_mut(customer).arg(submitted_amount))
     {
         Ok(_) => return Err("wrong argument type was unexpectedly accepted".into()),
         Err(failure) => failure.into_parts(),
     };
-    let recovered_argument = recovery
-        .as_invocation()
-        .arguments()
-        .next()
-        .expect("the rejected argument is retained");
-    let corrected_amount = recovered_argument
-        .as_ref()
-        .downcast_ref::<String>()
-        .expect("the original argument remains a String")
-        .parse::<u64>()?;
-    drop(recovery);
+    drop(recovery.into_invocation());
     let output = match method.invoke(Invocation::<Local>::on_mut(customer).arg(corrected_amount)) {
         Ok(output) => output,
         Err(retry_failure) => {
@@ -153,6 +145,8 @@ fn update(customer: &mut Customer) -> Result<(), Box<dyn std::error::Error>> {
 ```
 
 The success signal is the returned `true` and the updated fields on the in-memory object. Reflection does not save the object. A service handler should load the customer through its repository, apply reflection operations, run application validation, then persist inside the application's transaction. If an update is rejected, retain or report the returned input and leave persistence to the handler's policy. Only commit the change after validation succeeds; if the operation fails after user code has run, use the repository transaction or an explicit compensation policy.
+
+Invocation recovery retains the original call, but the current API does not expose argument iteration or in-place replacement. Keep the application-level input needed to build a corrected call, as this example does with `submitted_amount`, and consume the retained invocation when retrying.
 
 The runnable example deliberately stops before storage. An application can assemble the flow around it as: load by customer ID; invoke `update`; validate the resulting customer; save within a transaction on success; otherwise return the error without saving. Repository traits, database transactions, and authorization rules are application-specific.
 

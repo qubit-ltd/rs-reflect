@@ -112,24 +112,16 @@ fn update(customer: &mut Customer) -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(email.get::<_, String>(customer)?, "ada+75000@corp.example");
 
     let method = ty.method("raise_credit_limit")?;
+    let submitted_amount = String::from("75000");
+    let corrected_amount = submitted_amount.parse::<u64>()?;
     let (invocation_error, recovery) = match method
         .clone()
-        .invoke(Invocation::<Local>::on_mut(customer).arg(String::from("75000")))
+        .invoke(Invocation::<Local>::on_mut(customer).arg(submitted_amount))
     {
         Ok(_) => return Err("错误的参数类型不应被接受".into()),
         Err(failure) => failure.into_parts(),
     };
-    let recovered_argument = recovery
-        .as_invocation()
-        .arguments()
-        .next()
-        .expect("被拒绝的参数仍被保留");
-    let corrected_amount = recovered_argument
-        .as_ref()
-        .downcast_ref::<String>()
-        .expect("原参数仍是 String")
-        .parse::<u64>()?;
-    drop(recovery);
+    drop(recovery.into_invocation());
     let output = match method.invoke(Invocation::<Local>::on_mut(customer).arg(corrected_amount)) {
         Ok(output) => output,
         Err(retry_failure) => {
@@ -149,6 +141,8 @@ fn update(customer: &mut Customer) -> Result<(), Box<dyn std::error::Error>> {
 ```
 
 操作成功的信号是方法返回 `true`，且内存中的对象字段已更新。反射不会替应用保存对象。服务 handler 应先通过 repository 按客户 ID 加载对象，再执行反射操作和应用校验；只有校验成功后，才在应用自己的事务中保存。更新被拒绝时应保留或报告返回的输入，并由 handler 决定后续处理。若用户代码已经执行后才失败，应使用 repository 事务或显式补偿策略。
+
+调用恢复会保留原始调用，但当前 API 不提供参数遍历或原地替换。应用应保留构建修正调用所需的业务输入，例如本例中的 `submitted_amount`，并在重试时消费保留的原调用。
 
 可运行示例有意停在存储之前。应用可以按以下顺序装配：按客户 ID 加载；调用 `update`；校验客户对象；成功后在事务中保存；失败时返回错误且不保存。Repository trait、数据库事务和鉴权规则都由应用定义。
 

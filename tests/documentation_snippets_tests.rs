@@ -150,26 +150,22 @@ fn rust_block_after(markdown: &str, heading: &str) -> Option<String> {
             !(next_level > 0 && next_level <= level && trimmed.as_bytes().get(next_level) == Some(&b' '))
         })
         .collect::<String>();
-    if section.lines().filter(|line| line.trim() == "```rust").count() != 1 {
+    let mut blocks = Vec::new();
+    let mut current_block = None::<Vec<&str>>;
+    for line in section.lines() {
+        match line.trim() {
+            "```rust" if current_block.is_none() => current_block = Some(Vec::new()),
+            "```" if current_block.is_some() => {
+                blocks.push(current_block.take()?.join("\n"));
+            }
+            _ if current_block.is_some() => current_block.as_mut()?.push(line),
+            _ => {}
+        }
+    }
+    if current_block.is_some() || blocks.is_empty() {
         return None;
     }
-    let mut lines = section.lines();
-    while let Some(line) = lines.next() {
-        if line.trim() == "```rust" {
-            let mut code = Vec::new();
-            for line in lines.by_ref() {
-                if line.trim() == "```" {
-                    return Some(code.join("\n"));
-                }
-                code.push(line);
-            }
-            return None;
-        }
-        if line.starts_with("## ") {
-            return None;
-        }
-    }
-    None
+    Some(blocks.join("\n\n"))
 }
 
 fn toml_string(value: &str) -> String {
