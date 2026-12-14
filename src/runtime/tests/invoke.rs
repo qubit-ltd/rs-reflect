@@ -941,7 +941,7 @@ fn test_pinned_invocation_uses_pinned_adapter_and_recovers_pin_on_preflight_fail
     let method = MethodCatalog::new(TypeDescriptor::new(&PINNED_COUNTER_TYPE, &context), &methods)
         .method("pinned_read")
         .expect("method");
-    let mut pinned = Box::pin(PinnedCounter {
+    let mut pinned = std::pin::pin!(PinnedCounter {
         value: 19,
         _pin: PhantomPinned,
     });
@@ -989,7 +989,7 @@ fn test_pinned_receiver_type_mismatch_recovers_the_original_pin_and_arguments() 
     let method = MethodCatalog::new(TypeDescriptor::new(&PINNED_COUNTER_TYPE, &context), &methods)
         .method("pinned_read")
         .expect("method");
-    let mut pinned = Box::pin(OtherPinnedCounter {
+    let mut pinned = std::pin::pin!(OtherPinnedCounter {
         value: 41,
         _pin: PhantomPinned,
     });
