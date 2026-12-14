@@ -6,7 +6,8 @@
 //    Licensed under the Apache License, Version 2.0.
 // =============================================================================
 
-//! Isolated-process checks for construction errors from a failed global context.
+//! Isolated-process checks for construction errors from a failed global
+//! context.
 
 #![cfg(feature = "derive")]
 
@@ -49,13 +50,10 @@ fn test_construction_and_update_return_the_cached_context_error() {
     let failure = descriptor
         .construct::<ContextFailureStruct, _>(NamedFields::<Local>::new().field("value", 7_u32))
         .expect_err("checked construction surfaces context initialization failure");
-    assert!(
-        matches!(failure.error(), ConstructionError::Context(error) if error == &context_error)
-    );
+    assert!(matches!(failure.error(), ConstructionError::Context(error) if error == &context_error));
     assert_eq!(failure.recovery().shape(), ConstructionShape::Named);
 
-    let update = descriptor
-        .update::<ContextFailureStruct, Local>(UpdateInput::new(ContextFailureStruct { value: 1 }));
+    let update = descriptor.update::<ContextFailureStruct, Local>(UpdateInput::new(ContextFailureStruct { value: 1 }));
     let failure = update.expect_err("checked update surfaces context initialization failure");
     assert!(matches!(failure.error(), UpdateError::Context(error) if error == &context_error));
     assert_eq!(
@@ -72,7 +70,5 @@ fn test_construction_and_update_return_the_cached_context_error() {
     let failure = variant
         .construct::<ContextFailureEnum, _>(UnitFields)
         .expect_err("variant construction surfaces context initialization failure");
-    assert!(
-        matches!(failure.error(), ConstructionError::Context(error) if error == &context_error)
-    );
+    assert!(matches!(failure.error(), ConstructionError::Context(error) if error == &context_error));
 }

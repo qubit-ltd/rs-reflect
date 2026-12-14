@@ -22,6 +22,7 @@ pub struct RuntimeConstructionInput<M: ValueMode> {
 }
 
 impl<M: ValueMode> RuntimeConstructionInput<M> {
+    /// Returns the runtime input retained by this bridge.
     pub(crate) fn into_inner(self) -> runtime::input::ConstructionInputValue<M> {
         self.inner
     }

@@ -27,9 +27,7 @@ impl Reflect for ReentrantFixture {
     fn __reflect_registration() -> &'static TypeRegistration<Self> {
         if let Some(path) = std::env::var_os("QUBIT_REFLECT_REENTRANCY_MARKER") {
             let mut marker = fs::File::create(path).expect("create callback marker");
-            marker
-                .write_all(b"callback-entered")
-                .expect("write callback marker");
+            marker.write_all(b"callback-entered").expect("write callback marker");
             let _ = qubit_reflect::ReflectionContext::global().types();
         }
         static REGISTRATION: TypeRegistration<ReentrantFixture> = TypeRegistration::new();
@@ -56,31 +54,28 @@ fn test_public_registration_callback_reentry_child() {
     });
     match mode.to_str().expect("child mode is valid UTF-8") {
         "reentry" => {
-            let panic = match std::panic::catch_unwind(|| {
-                qubit_reflect::ReflectionContext::global().types()
-            }) {
+            let panic = match std::panic::catch_unwind(|| qubit_reflect::ReflectionContext::global().types()) {
                 Ok(_) => panic!("recursive global initialization must panic"),
                 Err(panic) => panic,
             };
             assert!(
-                panic.downcast_ref::<String>().is_some_and(|message| {
-                    message == "recursive global reflection context initialization"
-                }) || panic.downcast_ref::<&str>().is_some_and(|message| {
-                    *message == "recursive global reflection context initialization"
-                }),
+                panic
+                    .downcast_ref::<String>()
+                    .is_some_and(|message| { message == "recursive global reflection context initialization" })
+                    || panic
+                        .downcast_ref::<&str>()
+                        .is_some_and(|message| { *message == "recursive global reflection context initialization" }),
                 "unexpected panic payload: {panic:?}"
             );
         }
         "failure" => {
-            let path = std::env::var_os("QUBIT_REFLECT_REENTRANCY_MARKER")
-                .expect("failure mode requires marker path");
+            let path = std::env::var_os("QUBIT_REFLECT_REENTRANCY_MARKER").expect("failure mode requires marker path");
             fs::write(path, b"child-failed-after-marker").expect("write failure marker");
             eprintln!("known child diagnostic before exit");
             std::process::exit(23);
         }
         "timeout" => {
-            let path = std::env::var_os("QUBIT_REFLECT_REENTRANCY_MARKER")
-                .expect("timeout mode requires marker path");
+            let path = std::env::var_os("QUBIT_REFLECT_REENTRANCY_MARKER").expect("timeout mode requires marker path");
             fs::write(path, b"child-timed-out-after-marker").expect("write timeout marker");
             let mut stdout = io::stdout().lock();
             writeln!(stdout, "timeout child stdout").expect("write timeout stdout");
@@ -117,12 +112,7 @@ fn drain<R: Read + Send + 'static>(mut reader: R) -> thread::JoinHandle<Vec<u8>>
 fn wait_for_watchdog_and_reap(child: &mut std::process::Child) -> (ExitStatus, Option<String>) {
     match child.try_wait() {
         Ok(Some(status)) => (status, None),
-        Ok(None) => (
-            child
-                .wait()
-                .expect("reap child at its bounded watchdog exit"),
-            None,
-        ),
+        Ok(None) => (child.wait().expect("reap child at its bounded watchdog exit"), None),
         Err(error) => (
             child
                 .wait()
@@ -156,13 +146,9 @@ fn run_child_with_kill(
         .env("QUBIT_REFLECT_REENTRANCY_CHILD", mode)
         .env(
             "QUBIT_REFLECT_REENTRANCY_WATCHDOG_MS",
-            u64::try_from(
-                timeout
-                    .as_millis()
-                    .saturating_add(CHILD_WATCHDOG_GRACE.as_millis()),
-            )
-            .unwrap_or(u64::MAX)
-            .to_string(),
+            u64::try_from(timeout.as_millis().saturating_add(CHILD_WATCHDOG_GRACE.as_millis()))
+                .unwrap_or(u64::MAX)
+                .to_string(),
         )
         .env("QUBIT_REFLECT_REENTRANCY_MARKER", &marker)
         .stdout(Stdio::piped())
@@ -226,8 +212,7 @@ fn test_public_registration_callback_reentry_is_bounded() {
             && output.process_error.is_none()
             && output.marker_contents.as_deref() == Some(b"callback-entered")
             && output.marker_removed
-            && String::from_utf8_lossy(&output.stderr)
-                .contains("recursive global reflection context initialization"),
+            && String::from_utf8_lossy(&output.stderr).contains("recursive global reflection context initialization"),
         "expected callback marker and reentry diagnostic before the deadline; status={:?}, timed_out={}, process_error={:?}, marker={:?}, stdout={}, stderr={}",
         output.status,
         output.timed_out,

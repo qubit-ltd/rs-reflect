@@ -18,7 +18,7 @@ use crate::runtime::construct as runtime;
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum UpdateError {
-    /// The reflection context could not resolve update metadata.
+    #[doc = "The reflection context could not resolve update metadata."]
     Context(crate::error::ContextError),
     /// The supplied base value is not of the type being updated.
     BaseTypeMismatch(

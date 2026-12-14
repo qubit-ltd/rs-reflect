@@ -113,10 +113,7 @@ fn test_missing_and_duplicate_inputs_report_structured_errors_and_keep_their_sha
         missing.error(),
         ConstructionError::MissingField { field: "name" }
     ));
-    assert!(matches!(
-        missing.into_input(),
-        RecoveredConstructionInput::Named(_)
-    ));
+    assert!(matches!(missing.into_input(), RecoveredConstructionInput::Named(_)));
 
     let duplicate = descriptor
         .construct::<User, _>(
@@ -189,11 +186,7 @@ fn test_wrong_type_named_input_can_be_split_corrected_and_retried() {
         panic!("the failed input remains named");
     };
     let entries = input.into_entries();
-    assert_eq!(
-        drops.get(),
-        0,
-        "splitting must move, not drop, owned values"
-    );
+    assert_eq!(drops.get(), 0, "splitting must move, not drop, owned values");
     assert_eq!(entries.len(), 2);
 
     let fields = entries
@@ -203,11 +196,7 @@ fn test_wrong_type_named_input_can_be_split_corrected_and_retried() {
             fields.field_dynamic(name, value)
         })
         .field("id", 17_u64);
-    assert_eq!(
-        drops.get(),
-        1,
-        "explicitly discarding the rejected value drops it once"
-    );
+    assert_eq!(drops.get(), 1, "explicitly discarding the rejected value drops it once");
     let user = TypeDescriptor::of::<User>()
         .construct::<User, _>(fields)
         .expect("the corrected input succeeds");
@@ -236,10 +225,7 @@ fn test_duplicate_named_input_can_be_filtered_and_retried() {
     };
     let entries = input.into_entries();
     assert_eq!(
-        entries
-            .iter()
-            .map(|(name, _)| name.as_ref())
-            .collect::<Vec<_>>(),
+        entries.iter().map(|(name, _)| name.as_ref()).collect::<Vec<_>>(),
         ["id", "id", "name"]
     );
     let fields = entries
@@ -371,10 +357,8 @@ fn test_wrong_update_base_keeps_base_and_replacements() {
     let descriptor = TypeDescriptor::of::<User>();
     let failure = descriptor
         .update::<User, Local>(
-            UpdateInput::<Local>::from_dynamic(qubit_reflect::value::DynamicOwned::new(
-                String::from("wrong base"),
-            ))
-            .field("name", String::from("replacement")),
+            UpdateInput::<Local>::from_dynamic(qubit_reflect::value::DynamicOwned::new(String::from("wrong base")))
+                .field("name", String::from("replacement")),
         )
         .expect_err("the base must have the exact reflected root type");
     assert!(matches!(
@@ -382,11 +366,7 @@ fn test_wrong_update_base_keeps_base_and_replacements() {
         qubit_reflect::construct::UpdateError::BaseTypeMismatch(_)
     ));
     assert_eq!(
-        failure
-            .recovery()
-            .base()
-            .downcast_ref::<String>()
-            .map(String::as_str),
+        failure.recovery().base().downcast_ref::<String>().map(String::as_str),
         Some("wrong base")
     );
 

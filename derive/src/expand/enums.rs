@@ -582,11 +582,21 @@ fn tuple_field_patterns(
     }];
     for source_index in (0..field_index).rev() {
         let cfg = super::generics::field_cfg_attributes(declaration, Some(variant_index), source_index);
-        let current = format_ident!("__qbr_enum_tuple_pattern_step_{}_{}_{}", variant_index, field_index, source_index);
+        let current = format_ident!(
+            "__qbr_enum_tuple_pattern_step_{}_{}_{}",
+            variant_index,
+            field_index,
+            source_index
+        );
         let next = if source_index + 1 == field_index {
             final_macro.clone()
         } else {
-            format_ident!("__qbr_enum_tuple_pattern_step_{}_{}_{}", variant_index, field_index, source_index + 1)
+            format_ident!(
+                "__qbr_enum_tuple_pattern_step_{}_{}_{}",
+                variant_index,
+                field_index,
+                source_index + 1
+            )
         };
         let append = quote!(#next!($value, $binding; $($prefix)* _,));
         if cfg.is_empty() {
@@ -890,7 +900,10 @@ mod tests {
     fn test_tuple_field_pattern_expansion_is_linear_for_shared_conditions() {
         let mut fields = quote!();
         for _ in 0..20 {
-            fields.extend(quote!(#[cfg(feature = "shared")] u8,));
+            fields.extend(quote!(
+                #[cfg(feature = "shared")]
+                u8,
+            ));
         }
         fields.extend(quote!(u16,));
         let parsed = parse_and_validate_declaration(
@@ -911,8 +924,13 @@ mod tests {
             &syn::Ident::new("field_value", proc_macro2::Span::call_site()),
         )
         .to_string();
-        let branch_count = generated.matches("macro_rules ! __qbr_enum_tuple_pattern_step_0_20_").count();
-        assert_eq!(branch_count, 40, "each optional source field emits two local macro branches");
+        let branch_count = generated
+            .matches("macro_rules ! __qbr_enum_tuple_pattern_step_0_20_")
+            .count();
+        assert_eq!(
+            branch_count, 40,
+            "each optional source field emits two local macro branches"
+        );
         assert!(generated.contains("__qbr_enum_tuple_pattern_final_0_20"));
     }
 
@@ -940,8 +958,13 @@ mod tests {
             &syn::Ident::new("field_value", proc_macro2::Span::call_site()),
         )
         .to_string();
-        let branch_count = generated.matches("macro_rules ! __qbr_enum_tuple_pattern_step_0_4_").count();
-        assert_eq!(branch_count, 6, "fixed fields emit one branch and conditional fields emit two");
+        let branch_count = generated
+            .matches("macro_rules ! __qbr_enum_tuple_pattern_step_0_4_")
+            .count();
+        assert_eq!(
+            branch_count, 6,
+            "fixed fields emit one branch and conditional fields emit two"
+        );
         assert!(generated.contains("cfg (all (feature = \"left\"))"));
         assert!(generated.contains("cfg (not (all (feature = \"left\")))"));
         assert!(generated.contains("cfg (all (feature = \"right\"))"));

@@ -74,12 +74,25 @@ impl<M: ValueMode> ConstructionFailure<M> {
 }
 
 impl<M: super::ConstructionMode> ConstructionFailure<M> {
+    /// Adapts a context resolution error while retaining the original input.
+    ///
+    /// # Parameters
+    ///
+    /// - `error`: Failure to resolve construction metadata.
+    /// - `input`: Owned input retained for recovery.
+    ///
+    /// # Type Parameters
+    ///
+    /// - `I`: Construction input representation accepted by this failure.
     pub(crate) fn from_context<I>(error: crate::error::ContextError, input: I) -> Self
     where
         I: super::ConstructionInputMode<Mode = M> + super::ConstructionInput<M>,
     {
         let input = input.__into_runtime().into_inner();
-        Self::new(runtime::ConstructionFailure::new(runtime::ConstructionError::Context(error), input))
+        Self::new(runtime::ConstructionFailure::new(
+            runtime::ConstructionError::Context(error),
+            input,
+        ))
     }
 }
 impl<M: ValueMode> RecoverableFailure for ConstructionFailure<M> {

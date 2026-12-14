@@ -62,6 +62,12 @@ use crate::runtime::value::TypeMismatch;
 use crate::runtime::value::ValueFor;
 use crate::runtime::value::ValueMode;
 
+/// Selects the plan whose target identity, kind, and variant match the request.
+///
+/// # Parameters
+///
+/// - `plans`: Construction plans available in the reflection context.
+/// - `target`: Target identity, kind, and optional variant to resolve.
 fn resolve_target_plan<'ctx>(
     plans: &[ConstructionDescriptor<'ctx>],
     target: ConstructionTarget,
@@ -76,15 +82,12 @@ fn resolve_target_plan<'ctx>(
 }
 
 impl<'ctx> TypeDescriptor<'ctx> {
+    /// Resolves this descriptor's plan while preserving context lookup errors.
     pub(crate) fn try_construction_runtime(
         self,
     ) -> Result<ConstructionDescriptor<'ctx>, crate::runtime::error::ContextError> {
         let plans = self.construction_plans()?;
-        let target = ConstructionTarget::for_runtime(
-            self.type_identity(),
-            ConstructionTargetKind::Struct,
-            None,
-        );
+        let target = ConstructionTarget::for_runtime(self.type_identity(), ConstructionTargetKind::Struct, None);
         Ok(resolve_target_plan(&plans, target).unwrap_or_else(|| self.unavailable_construction_runtime()))
     }
     /// Returns construction capabilities for this reflected struct descriptor.
@@ -94,17 +97,14 @@ impl<'ctx> TypeDescriptor<'ctx> {
     /// construction.
     pub(crate) fn construction_runtime(self) -> ConstructionDescriptor<'ctx> {
         let plans = self.construction_plans().unwrap_or_default();
-        let target = ConstructionTarget::for_runtime(
-            self.type_identity(),
-            ConstructionTargetKind::Struct,
-            None,
-        );
+        let target = ConstructionTarget::for_runtime(self.type_identity(), ConstructionTargetKind::Struct, None);
         if let Some(plan) = resolve_target_plan(&plans, target) {
             return plan;
         }
         self.unavailable_construction_runtime()
     }
 
+    /// Builds an unavailable descriptor using the type's known shape metadata.
     fn unavailable_construction_runtime(self) -> ConstructionDescriptor<'ctx> {
         let shape_metadata = self.shape_metadata().copied();
         let shape = self.construction_shape_metadata().unwrap_or(match shape_metadata {
@@ -126,6 +126,7 @@ impl<'ctx> TypeDescriptor<'ctx> {
 }
 
 impl<'ctx> VariantDescriptor<'ctx> {
+    /// Resolves this variant's plan while preserving context lookup errors.
     pub(crate) fn try_construction_runtime(
         self,
     ) -> Result<ConstructionDescriptor<'ctx>, crate::runtime::error::ContextError> {
@@ -153,6 +154,7 @@ impl<'ctx> VariantDescriptor<'ctx> {
         self.unavailable_construction_runtime()
     }
 
+    /// Builds an unavailable descriptor using this variant's shape.
     fn unavailable_construction_runtime(self) -> ConstructionDescriptor<'ctx> {
         let owner = self.declaring_type();
         let shape = match self.shape() {

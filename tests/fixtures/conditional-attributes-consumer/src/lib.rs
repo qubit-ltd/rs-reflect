@@ -226,9 +226,7 @@ mod tests {
         let first = tuple.field("0").expect("first tuple field exists");
         assert_eq!(first.index(), 0);
         assert_eq!(
-            *first
-                .get::<Choice, u8>(&tuple_value)
-                .expect("first field is readable"),
+            *first.get::<Choice, u8>(&tuple_value).expect("first field is readable"),
             1
         );
         *first

@@ -248,10 +248,12 @@ fn test_field_metadata_resolves_u32_descriptor_without_registering_it_in_empty_c
         .expect("field metadata provides a concrete descriptor");
     assert_eq!(concrete.type_id(), std::any::TypeId::of::<u32>());
     assert!(std::ptr::eq(concrete.context(), &context));
-    assert!(context
-        .find_type_by_id(std::any::TypeId::of::<u32>())
-        .expect("type index lookup succeeds")
-        .is_none());
+    assert!(
+        context
+            .find_type_by_id(std::any::TypeId::of::<u32>())
+            .expect("type index lookup succeeds")
+            .is_none()
+    );
 }
 
 #[test]

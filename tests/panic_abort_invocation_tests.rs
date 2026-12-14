@@ -63,14 +63,13 @@ fn test_abort_configuration_rejects_catching_before_method_entry_and_recovers_in
         .type_of::<Worker>()
         .method("set")
         .expect("the panic method must be registered");
-    let rejected =
-        match method.invoke_catching(Invocation::<Local>::on_mut(&mut worker).arg(payload)) {
-            Err(CaughtInvocationFailure::Rejected(rejected)) => rejected,
-            Err(CaughtInvocationFailure::Panicked(_)) => {
-                panic!("abort mode must reject before entering the user method");
-            }
-            Ok(_) => panic!("panic=abort cannot support catching dispatch"),
-        };
+    let rejected = match method.invoke_catching(Invocation::<Local>::on_mut(&mut worker).arg(payload)) {
+        Err(CaughtInvocationFailure::Rejected(rejected)) => rejected,
+        Err(CaughtInvocationFailure::Panicked(_)) => {
+            panic!("abort mode must reject before entering the user method");
+        }
+        Ok(_) => panic!("panic=abort cannot support catching dispatch"),
+    };
     assert!(matches!(
         rejected.error().kind(),
         InvocationErrorKind::ValueModeUnavailable

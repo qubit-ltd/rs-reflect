@@ -44,8 +44,17 @@ impl<M: ValueMode> fmt::Debug for UpdateFailure<M> {
 }
 
 impl<M: ValueMode> UpdateFailure<M> {
+    /// Adapts a context resolution error while retaining the original update.
+    ///
+    /// # Parameters
+    ///
+    /// - `error`: Failure to resolve update metadata.
+    /// - `input`: Owned base and replacements retained for recovery.
     pub(crate) fn from_context(error: crate::error::ContextError, input: UpdateInput<M>) -> Self {
-        Self::new(runtime::UpdateFailure::new(runtime::UpdateError::Context(error), input.inner))
+        Self::new(runtime::UpdateFailure::new(
+            runtime::UpdateError::Context(error),
+            input.inner,
+        ))
     }
     /// Wraps a runtime input value produced by the corresponding public
     /// builder. # Parameters

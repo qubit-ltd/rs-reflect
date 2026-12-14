@@ -17,7 +17,7 @@ use crate::runtime::construct as runtime;
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum ConstructionError {
-    /// The reflection context could not resolve construction metadata.
+    #[doc = "The reflection context could not resolve construction metadata."]
     Context(crate::error::ContextError),
     /// The selected target has no registered construction provider.
     MissingProvider,

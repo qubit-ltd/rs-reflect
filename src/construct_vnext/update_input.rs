@@ -94,11 +94,6 @@ impl<M: ValueMode> UpdateInput<M> {
     /// Splits this update into its owned base and named replacements.
     pub fn into_parts(self) -> (DynamicOwned<M>, super::NamedFields<M>) {
         let RuntimeUpdateInput { base, replacements } = self.inner;
-        (
-            base,
-            super::NamedFields {
-                inner: replacements,
-            },
-        )
+        (base, super::NamedFields { inner: replacements })
     }
 }
