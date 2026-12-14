@@ -98,20 +98,46 @@ use qubit_reflect::value::Local;
 fn update(customer: &mut Customer) -> Result<(), Box<dyn std::error::Error>> {
     let ty = TypeDescriptor::of::<Customer>();
     let email = ty.field("email")?;
-    if let Err(failure) = email.set(customer, String::from("ada@corp.example")) {
-        let (error, _rejected_email) = failure.into_parts();
-        return Err(format!("邮箱更新失败：{error:?}").into());
+    if let Err(failure) = email.set(customer, 75_000_u64) {
+        let (error, rejected_value) = failure.into_parts();
+        let corrected_email = format!("ada+{rejected_value}@corp.example");
+        if let Err(retry_failure) = email.set(customer, corrected_email) {
+            return Err(format!(
+                "邮箱更新失败：{error:?}；修正后重试仍失败：{:?}",
+                retry_failure.error(),
+            )
+            .into());
+        }
     }
-    assert_eq!(email.get::<_, String>(customer)?, "ada@corp.example");
+    assert_eq!(email.get::<_, String>(customer)?, "ada+75000@corp.example");
 
-    let output = match ty
-        .method("raise_credit_limit")?
-        .invoke(Invocation::<Local>::on_mut(customer).arg(75_000_u64))
+    let method = ty.method("raise_credit_limit")?;
+    let (invocation_error, recovery) = match method
+        .clone()
+        .invoke(Invocation::<Local>::on_mut(customer).arg(String::from("75000")))
     {
+        Ok(_) => return Err("错误的参数类型不应被接受".into()),
+        Err(failure) => failure.into_parts(),
+    };
+    let recovered_argument = recovery
+        .as_invocation()
+        .arguments()
+        .next()
+        .expect("被拒绝的参数仍被保留");
+    let corrected_amount = recovered_argument
+        .as_ref()
+        .downcast_ref::<String>()
+        .expect("原参数仍是 String")
+        .parse::<u64>()?;
+    drop(recovery);
+    let output = match method.invoke(Invocation::<Local>::on_mut(customer).arg(corrected_amount)) {
         Ok(output) => output,
-        Err(failure) => {
-            let (error, _recovery) = failure.into_parts();
-            return Err(format!("方法调用失败：{error:?}").into());
+        Err(retry_failure) => {
+            return Err(format!(
+                "方法调用失败：{invocation_error:?}；修正后重试仍失败：{:?}",
+                retry_failure.error(),
+            )
+            .into());
         }
     };
     let raised = output

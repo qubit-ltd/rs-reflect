@@ -102,20 +102,46 @@ use qubit_reflect::value::Local;
 fn update(customer: &mut Customer) -> Result<(), Box<dyn std::error::Error>> {
     let ty = TypeDescriptor::of::<Customer>();
     let email = ty.field("email")?;
-    if let Err(failure) = email.set(customer, String::from("ada@corp.example")) {
-        let (error, _rejected_email) = failure.into_parts();
-        return Err(format!("email update failed: {error:?}").into());
+    if let Err(failure) = email.set(customer, 75_000_u64) {
+        let (error, rejected_value) = failure.into_parts();
+        let corrected_email = format!("ada+{rejected_value}@corp.example");
+        if let Err(retry_failure) = email.set(customer, corrected_email) {
+            return Err(format!(
+                "email update failed: {error:?}; corrected retry failed: {:?}",
+                retry_failure.error(),
+            )
+            .into());
+        }
     }
-    assert_eq!(email.get::<_, String>(customer)?, "ada@corp.example");
+    assert_eq!(email.get::<_, String>(customer)?, "ada+75000@corp.example");
 
-    let output = match ty
-        .method("raise_credit_limit")?
-        .invoke(Invocation::<Local>::on_mut(customer).arg(75_000_u64))
+    let method = ty.method("raise_credit_limit")?;
+    let (invocation_error, recovery) = match method
+        .clone()
+        .invoke(Invocation::<Local>::on_mut(customer).arg(String::from("75000")))
     {
+        Ok(_) => return Err("wrong argument type was unexpectedly accepted".into()),
+        Err(failure) => failure.into_parts(),
+    };
+    let recovered_argument = recovery
+        .as_invocation()
+        .arguments()
+        .next()
+        .expect("the rejected argument is retained");
+    let corrected_amount = recovered_argument
+        .as_ref()
+        .downcast_ref::<String>()
+        .expect("the original argument remains a String")
+        .parse::<u64>()?;
+    drop(recovery);
+    let output = match method.invoke(Invocation::<Local>::on_mut(customer).arg(corrected_amount)) {
         Ok(output) => output,
-        Err(failure) => {
-            let (error, _recovery) = failure.into_parts();
-            return Err(format!("method invocation failed: {error:?}").into());
+        Err(retry_failure) => {
+            return Err(format!(
+                "method invocation failed: {invocation_error:?}; corrected retry failed: {:?}",
+                retry_failure.error(),
+            )
+            .into());
         }
     };
     let raised = output
