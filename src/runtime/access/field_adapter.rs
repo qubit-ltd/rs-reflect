@@ -807,7 +807,12 @@ mod tests {
         let mut owner = PointerOwner { value: 17 };
         // SAFETY: both pointers refer to the exact owner type expected by this
         // adapter.
-        let shared = unsafe { POINTER_ADAPTER.ref_ptr((&owner as *const PointerOwner).cast()).unwrap() };
+        let shared = unsafe {
+            POINTER_ADAPTER
+                .ref_ptr((&owner as *const PointerOwner).cast())
+                .unwrap()
+        };
+        assert_eq!(unsafe { *shared.cast::<u32>() }, 17);
         // SAFETY: the mutable pointer is unique and refers to the exact owner
         // type.
         let mutable = unsafe {
@@ -815,7 +820,6 @@ mod tests {
                 .mut_ptr((&mut owner as *mut PointerOwner).cast())
                 .unwrap()
         };
-        assert_eq!(unsafe { *shared.cast::<u32>() }, 17);
         unsafe { *mutable.cast::<u32>() = 18 };
         assert_eq!(owner.value, 18);
         assert_eq!(variant_adapter.active_variant(&owner), Some(POINTER_VARIANT.identity()));
