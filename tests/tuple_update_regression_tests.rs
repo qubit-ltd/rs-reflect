@@ -8,9 +8,7 @@
 
 #![cfg(feature = "derive")]
 
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
-
+use qubit_atomic::atomic::primitive::AtomicUsize;
 use qubit_reflect::Reflect;
 use qubit_reflect::TypeDescriptor;
 use qubit_reflect::construct::UpdateError;
@@ -26,14 +24,14 @@ struct Pair(pub u32, pub String);
 #[derive(Debug, PartialEq)]
 struct PrivatePair(pub u32, String);
 
-static DROPPED_REPLACEMENTS: AtomicUsize = AtomicUsize::new(0);
+static DROPPED_REPLACEMENTS: AtomicUsize = AtomicUsize::const_new(0);
 
 #[Reflect]
 struct DroppedReplacement;
 
 impl Drop for DroppedReplacement {
     fn drop(&mut self) {
-        DROPPED_REPLACEMENTS.fetch_add(1, Ordering::SeqCst);
+        DROPPED_REPLACEMENTS.seq_cst().fetch_add(1);
     }
 }
 
@@ -82,7 +80,7 @@ fn test_empty_tuple_update_is_valid_and_unknown_or_duplicate_fields_are_rejected
 
 #[test]
 fn test_failed_tuple_updates_recover_base_and_replacement_values() {
-    DROPPED_REPLACEMENTS.store(0, Ordering::SeqCst);
+    DROPPED_REPLACEMENTS.store_seq_cst(0);
     let base = Pair(9, "unchanged".to_owned());
     let failure = TypeDescriptor::of::<Pair>()
         .update::<Pair, _>(UpdateInput::<Local>::new(base).field("1", DroppedReplacement))
@@ -96,7 +94,7 @@ fn test_failed_tuple_updates_recover_base_and_replacement_values() {
         Some(&Pair(9, "unchanged".to_owned()))
     );
     assert_eq!(
-        DROPPED_REPLACEMENTS.load(Ordering::SeqCst),
+        DROPPED_REPLACEMENTS.load_seq_cst(),
         0,
         "failed validation retains the replacement"
     );
@@ -108,13 +106,13 @@ fn test_failed_tuple_updates_recover_base_and_replacement_values() {
         UpdateError::ValueTypeMismatch { field: "1", .. }
     ));
     assert_eq!(
-        DROPPED_REPLACEMENTS.load(Ordering::SeqCst),
+        DROPPED_REPLACEMENTS.load_seq_cst(),
         0,
         "retry failure still retains the replacement"
     );
     drop(retry);
     assert_eq!(
-        DROPPED_REPLACEMENTS.load(Ordering::SeqCst),
+        DROPPED_REPLACEMENTS.load_seq_cst(),
         1,
         "recovered input drops the replacement exactly once"
     );

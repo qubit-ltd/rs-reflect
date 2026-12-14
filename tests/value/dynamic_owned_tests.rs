@@ -7,6 +7,7 @@
 // =============================================================================
 
 //! Integration tests for owned dynamic values.
+use qubit_atomic::atomic::primitive::AtomicUsize;
 use qubit_reflect::Reflect;
 use qubit_reflect::value::DynamicOwned;
 use qubit_reflect::value::Local;
@@ -77,14 +78,14 @@ fn test_thread_safe_owned_typed_and_any_access_preserve_value() {
 /// Verifies that a value retains both thread-safety auto traits.
 fn assert_send_and_sync<T: Send + Sync>(_: &T) {}
 
-static DROP_COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static DROP_COUNT: AtomicUsize = AtomicUsize::const_new(0);
 
 #[Reflect]
 struct DropProbe;
 
 impl Drop for DropProbe {
     fn drop(&mut self) {
-        DROP_COUNT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        DROP_COUNT.seq_cst().fetch_add(1);
     }
 }
 
@@ -98,7 +99,7 @@ struct ZeroSized;
 
 #[test]
 fn test_local_error_recovery_any_and_single_drop() {
-    DROP_COUNT.store(0, std::sync::atomic::Ordering::SeqCst);
+    DROP_COUNT.store_seq_cst(0);
     let value = DynamicOwned::<Local>::new(DropProbe);
     assert!(value.as_any().downcast_ref::<DropProbe>().is_some());
     let failure = value
@@ -108,9 +109,9 @@ fn test_local_error_recovery_any_and_single_drop() {
         .into_value()
         .downcast::<DropProbe>()
         .unwrap_or_else(|_| panic!("error value must retain its original type"));
-    assert_eq!(DROP_COUNT.load(std::sync::atomic::Ordering::SeqCst), 0);
+    assert_eq!(DROP_COUNT.load_seq_cst(), 0);
     drop(recovered);
-    assert_eq!(DROP_COUNT.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(DROP_COUNT.load_seq_cst(), 1);
 }
 
 #[test]

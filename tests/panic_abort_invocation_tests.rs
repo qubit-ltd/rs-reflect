@@ -10,9 +10,8 @@
 #![cfg(panic = "abort")]
 
 use std::sync::Arc;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
 
+use qubit_atomic::atomic::primitive::AtomicUsize;
 use qubit_reflect::Invocation;
 use qubit_reflect::Reflect;
 use qubit_reflect::ReflectImpl;
@@ -29,7 +28,7 @@ struct AbortPayload {
 
 impl Drop for AbortPayload {
     fn drop(&mut self) {
-        self.drops.fetch_add(1, Ordering::SeqCst);
+        self.drops.seq_cst().fetch_add(1);
     }
 }
 
@@ -57,22 +56,26 @@ fn test_abort_configuration_rejects_catching_before_method_entry_and_recovers_in
         .type_of::<Worker>()
         .method("set")
         .expect("the panic method must be registered");
-    let failure = method
-        .invoke_catching(Invocation::<Local>::on_mut(&mut worker).arg(payload))
-        .expect_err("panic=abort cannot support catching dispatch");
-    let CaughtInvocationFailure::Rejected(rejected) = failure else {
-        panic!("abort mode must reject before entering the user method");
-    };
+    let rejected =
+        match method.invoke_catching(Invocation::<Local>::on_mut(&mut worker).arg(payload)) {
+            Err(CaughtInvocationFailure::Rejected(rejected)) => rejected,
+            Err(CaughtInvocationFailure::Panicked(_)) => {
+                panic!("abort mode must reject before entering the user method");
+            }
+            Ok(_) => panic!("panic=abort cannot support catching dispatch"),
+        };
     assert!(matches!(
         rejected.error().kind(),
         InvocationErrorKind::ValueModeUnavailable
     ));
 
-    assert_eq!(drops.load(Ordering::SeqCst), 0);
-    let output = method
-        .invoke(rejected.into_invocation())
-        .expect("normal invocation should reuse the rejected receiver and payload");
+    assert_eq!(drops.load_seq_cst(), 0);
+    let output = match method.invoke(rejected.into_invocation()) {
+        Ok(output) => output,
+        Err(_) => panic!("normal invocation should reuse the rejected receiver and payload"),
+    };
     assert!(matches!(output, qubit_reflect::InvocationOutput::Unit));
+    drop(output);
     assert_eq!(worker.value, "recovered value".len());
-    assert_eq!(drops.load(Ordering::SeqCst), 1);
+    assert_eq!(drops.load_seq_cst(), 1);
 }

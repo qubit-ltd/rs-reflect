@@ -8,8 +8,7 @@
 //! Compile fixture for invocation behavior in `panic = "abort"` builds.
 
 use std::sync::Arc;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
+use qubit_atomic::atomic::primitive::AtomicUsize;
 
 #[cfg(panic = "abort")]
 use qubit_reflect::Invocation;
@@ -31,7 +30,7 @@ struct AbortPayload {
 
 impl Drop for AbortPayload {
     fn drop(&mut self) {
-        self.drops.fetch_add(1, Ordering::SeqCst);
+        self.drops.seq_cst().fetch_add(1);
     }
 }
 
@@ -73,9 +72,9 @@ fn main() {
         rejected.error().kind(),
         InvocationErrorKind::ValueModeUnavailable
     ));
-    assert_eq!(drops.load(Ordering::SeqCst), 0);
+    assert_eq!(drops.load_seq_cst(), 0);
     let recovered = rejected.into_invocation();
-    assert_eq!(drops.load(Ordering::SeqCst), 0);
+    assert_eq!(drops.load_seq_cst(), 0);
     let output = match method.invoke(recovered) {
         Ok(output) => output,
         Err(_) => panic!("normal invocation should reuse the recovered input"),
@@ -83,5 +82,5 @@ fn main() {
     assert!(matches!(output, qubit_reflect::InvocationOutput::Unit));
     drop(output);
     assert_eq!(worker.value, "recovered value".len());
-    assert_eq!(drops.load(Ordering::SeqCst), 1);
+    assert_eq!(drops.load_seq_cst(), 1);
 }

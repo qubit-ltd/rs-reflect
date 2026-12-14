@@ -14,12 +14,12 @@ use std::process::Command;
 use std::process::Stdio;
 use std::sync::Arc;
 use std::sync::Barrier;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 use std::time::Instant;
+
+use qubit_atomic::atomic::primitive::AtomicUsize;
 
 const CHILD_MODE_ENV: &str = "QUBIT_REFLECT_RF003_CHILD_MODE";
 const READY_MARKER: &str = "RF003_INITIALIZER_READY";
@@ -78,10 +78,10 @@ fn test_registration_reentry_child() {
 
             let attempts = AtomicUsize::new(0);
             let _ = qubit_reflect::descriptor::TypeRegistration::<ReentrantRetry>::get_or_init_with(|| {
-                attempts.fetch_add(1, Ordering::SeqCst);
+                attempts.seq_cst().fetch_add(1);
                 qubit_reflect::descriptor::TypeRegistration::new()
             });
-            assert_eq!(attempts.load(Ordering::SeqCst), 1);
+            assert_eq!(attempts.load_seq_cst(), 1);
         }
         "normal" => run_normal_initialization_cases(),
         other => panic!("unknown RF-003 child mode: {other}"),
@@ -127,20 +127,20 @@ fn run_normal_initialization_cases() {
 
     let attempts = AtomicUsize::new(0);
     let _ = qubit_reflect::descriptor::TypeRegistration::<OrdinaryPanic>::get_or_init_with(|| {
-        attempts.fetch_add(1, Ordering::SeqCst);
+        attempts.seq_cst().fetch_add(1);
         qubit_reflect::descriptor::TypeRegistration::new()
     });
-    assert_eq!(attempts.load(Ordering::SeqCst), 1);
+    assert_eq!(attempts.load_seq_cst(), 1);
 
     let nested_attempts = AtomicUsize::new(0);
     let _ = qubit_reflect::descriptor::TypeRegistration::<AcyclicA>::get_or_init_with(|| {
         let _ = qubit_reflect::descriptor::TypeRegistration::<AcyclicB>::get_or_init_with(|| {
-            nested_attempts.fetch_add(1, Ordering::SeqCst);
+            nested_attempts.seq_cst().fetch_add(1);
             qubit_reflect::descriptor::TypeRegistration::new()
         });
         qubit_reflect::descriptor::TypeRegistration::new()
     });
-    assert_eq!(nested_attempts.load(Ordering::SeqCst), 1);
+    assert_eq!(nested_attempts.load_seq_cst(), 1);
 
     const THREADS: usize = 8;
     let barrier = Arc::new(Barrier::new(THREADS));
@@ -153,7 +153,7 @@ fn run_normal_initialization_cases() {
             thread::spawn(move || {
                 barrier.wait();
                 qubit_reflect::descriptor::TypeRegistration::<Competing>::get_or_init_with(|| {
-                    calls.fetch_add(1, Ordering::SeqCst);
+                    calls.seq_cst().fetch_add(1);
                     qubit_reflect::descriptor::TypeRegistration::new()
                 }) as *const _ as usize
             })
@@ -163,7 +163,7 @@ fn run_normal_initialization_cases() {
         .into_iter()
         .map(|worker| worker.join().expect("registration worker"))
         .collect();
-    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert_eq!(calls.load_seq_cst(), 1);
     assert!(addresses.iter().all(|address| *address == addresses[0]));
 
     let _ = qubit_reflect::descriptor::TypeRegistration::<Warm>::get_or_init_with(
