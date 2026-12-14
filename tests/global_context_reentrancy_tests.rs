@@ -38,11 +38,21 @@ impl Reflect for ReentrantFixture {
 
 qubit_reflect::__private::codegen_v4::registration::submit_type!(ReentrantFixture);
 
+const CHILD_WATCHDOG_GRACE: Duration = Duration::from_secs(2);
+
 #[test]
 fn test_public_registration_callback_reentry_child() {
     let Some(mode) = std::env::var_os("QUBIT_REFLECT_REENTRANCY_CHILD") else {
         return;
     };
+    let watchdog_millis = std::env::var("QUBIT_REFLECT_REENTRANCY_WATCHDOG_MS")
+        .expect("child watchdog duration")
+        .parse::<u64>()
+        .expect("child watchdog duration is a u64");
+    thread::spawn(move || {
+        thread::sleep(Duration::from_millis(watchdog_millis));
+        std::process::exit(124);
+    });
     match mode.to_str().expect("child mode is valid UTF-8") {
         "reentry" => {
             let panic = match std::panic::catch_unwind(|| {
@@ -103,27 +113,21 @@ fn drain<R: Read + Send + 'static>(mut reader: R) -> thread::JoinHandle<Vec<u8>>
     })
 }
 
-fn retry_kill_and_reap(child: &mut std::process::Child) -> (ExitStatus, String) {
-    let mut recovery_errors = Vec::new();
-    loop {
-        // Do not return while the child may still be live: the caller must
-        // join both pipe readers before it can safely collect and remove the marker.
-        match child.try_wait() {
-            Ok(Some(status)) => return (status, recovery_errors.join("; ")),
-            Ok(None) => {}
-            Err(error) => recovery_errors.push(format!("try_wait: {error}")),
-        }
-
-        match child.kill() {
-            Ok(()) => {
-                return (
-                    child.wait().expect("reap child after fallback kill"),
-                    recovery_errors.join("; "),
-                );
-            }
-            Err(error) => recovery_errors.push(format!("kill retry: {error}")),
-        }
-        thread::sleep(Duration::from_millis(10));
+fn wait_for_watchdog_and_reap(child: &mut std::process::Child) -> (ExitStatus, Option<String>) {
+    match child.try_wait() {
+        Ok(Some(status)) => (status, None),
+        Ok(None) => (
+            child
+                .wait()
+                .expect("reap child at its bounded watchdog exit"),
+            None,
+        ),
+        Err(error) => (
+            child
+                .wait()
+                .expect("reap child at its bounded watchdog exit after try_wait error"),
+            Some(error.to_string()),
+        ),
     }
 }
 
@@ -149,6 +153,16 @@ fn run_child_with_kill(
         .arg("test_public_registration_callback_reentry_child")
         .arg("--nocapture")
         .env("QUBIT_REFLECT_REENTRANCY_CHILD", mode)
+        .env(
+            "QUBIT_REFLECT_REENTRANCY_WATCHDOG_MS",
+            u64::try_from(
+                timeout
+                    .as_millis()
+                    .saturating_add(CHILD_WATCHDOG_GRACE.as_millis()),
+            )
+            .unwrap_or(u64::MAX)
+            .to_string(),
+        )
         .env("QUBIT_REFLECT_REENTRANCY_MARKER", &marker)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -172,12 +186,12 @@ fn run_child_with_kill(
                         }
                         Err(error) => error,
                     };
-                    let (status, recovery_errors) = retry_kill_and_reap(&mut child);
+                    let (status, recovery_error) = wait_for_watchdog_and_reap(&mut child);
                     break (
                         status,
                         true,
                         Some(format!(
-                            "initial kill failed ({initial_kill_error}); child was reaped after fallback termination (recovery errors: {recovery_errors})"
+                            "initial kill failed ({initial_kill_error}); child was reaped at its bounded watchdog exit (try_wait error: {recovery_error:?})"
                         )),
                     );
                 }
@@ -271,6 +285,7 @@ fn test_child_kill_failure_fallback_reaps_drains_and_cleans_before_reporting() {
     });
 
     assert!(output.timed_out);
+    assert_eq!(output.status.code(), Some(124));
     assert!(!output.status.success());
     assert!(
         String::from_utf8_lossy(&output.stdout).contains("timeout child stdout"),
