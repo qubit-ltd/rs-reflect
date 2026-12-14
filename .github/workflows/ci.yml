@@ -18,50 +18,194 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  rustdoc-feature-matrix:
-    name: Rustdoc feature matrix (${{ matrix.name }})
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: default features
-            feature_args: ""
-          - name: no default features
-            feature_args: "--no-default-features"
-          - name: all features
-            feature_args: "--all-features"
-    steps:
-      - uses: actions/checkout@v6
-      - name: Prepare local path dependencies
-        run: ./.infra/bin/prepare-local-path-dependencies.sh
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
-        with:
-          toolchain: 1.100.1
-      - name: Build crate documentation
-        env:
-          RUSTDOCFLAGS: -D warnings
-        run: cargo doc --locked -p qubit-reflect --no-deps ${{ matrix.feature_args }}
-
-  public-consumer:
-    name: Public external consumer contract
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - name: Prepare local path dependencies
-        run: ./.infra/bin/prepare-local-path-dependencies.sh
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
-        with:
-          toolchain: 1.100.1
-      - name: Compile and run the external consumer contract
-        run: cargo test --test public_consumer_vnext_contract_tests --all-features --locked
-
   rust-ci:
+    name: Rust CI
+    runs-on: ubuntu-latest
+    env:
+      CARGO_BUILD_JOBS: 1
+      RS_INFRA_REUSE_CARGO_TARGET_DIR: "1"
+      RS_INFRA_CARGO_RUN: "0"
+    steps:
+      - uses: actions/checkout@v6
+      - name: Configure Cargo target directory
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/target"
+          echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE/target" >> "$GITHUB_ENV"
+      - name: Check centralized infrastructure snapshot
+        run: ./update-infra.sh --check
+      - name: Prepare pinned local path dependencies
+        run: ./scripts/prepare-local-path-dependencies.sh
+      - name: Install configured Rust toolchains
+        run: |
+          ./.infra/bin/rust-toolchain.sh install --field build_toolchain --component rust-src
+          ./.infra/bin/rust-toolchain.sh install --field clippy_toolchain --component clippy
+          ./.infra/bin/rust-toolchain.sh install --field nightly_toolchain --component clippy --component rustfmt --component rust-src --component llvm-tools-preview
+          toolchain=$(python3 -c 'import tomllib; from pathlib import Path; print(tomllib.loads(Path(".infra/tools/defaults.toml").read_text())["build_toolchain"])')
+          echo "RUSTUP_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
+      - name: Check dependency baseline
+        run: ./.infra/bin/dependency-update.sh --check
+      - name: Run strict Rustdoc feature matrix
+        run: |
+          toolchain=$(python3 -c 'import tomllib; from pathlib import Path; print(tomllib.loads(Path(".infra/tools/defaults.toml").read_text())["build_toolchain"])')
+          for feature_args in default no-default all; do
+            case "$feature_args" in
+              default) args=() ;;
+              no-default) args=(--no-default-features) ;;
+              all) args=(--all-features) ;;
+            esac
+            RUSTDOCFLAGS="-D warnings" cargo "+${toolchain}" doc --locked -p qubit-reflect --no-deps "${args[@]}"
+          done
+      - name: Run configured quality checks
+        run: ./.infra/bin/ci-check.sh --only=style,clippy,coverage-cfg-clippy,verify,strict-doc,readme,feature-matrix,fuzz,audit
+      - name: Run external consumer contract
+        run: |
+          toolchain=$(python3 -c 'import tomllib; from pathlib import Path; print(tomllib.loads(Path(".infra/tools/defaults.toml").read_text())["build_toolchain"])')
+          cargo "+${toolchain}" test --locked --test public_consumer_vnext_contract_tests --all-features
+
+  coverage:
+    name: Project coverage
+    runs-on: ubuntu-latest
+    needs: [rust-ci]
+    env:
+      CARGO_BUILD_JOBS: 1
+      RS_INFRA_REUSE_CARGO_TARGET_DIR: "1"
+      RS_INFRA_CARGO_RUN: "0"
+    steps:
+      - uses: actions/checkout@v6
+      - name: Configure Cargo target directory
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/target"
+          echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE/target" >> "$GITHUB_ENV"
+      - name: Check centralized infrastructure snapshot
+        run: ./update-infra.sh --check
+      - name: Prepare pinned local path dependencies
+        run: ./scripts/prepare-local-path-dependencies.sh
+      - name: Install configured Rust toolchain
+        run: ./.infra/bin/rust-toolchain.sh install --field build_toolchain --component llvm-tools-preview
+      - name: Collect and check project coverage
+        run: ./.infra/bin/coverage.sh
+      - name: Preserve project coverage output
+        uses: actions/upload-artifact@v7
+        with:
+          name: project-coverage-raw
+          path: |
+            lcov.info
+            coverage.txt
+            coverage.json
+            coverage-badge.json
+            coverage-summary.md
+            ci-summary.json
+            target/llvm-cov/html
+            target/llvm-cov/cobertura.xml
+          retention-days: 1
+          if-no-files-found: error
+
+  derive-coverage:
+    name: Derive coverage
+    runs-on: ubuntu-latest
+    needs: [rust-ci]
+    env:
+      CARGO_BUILD_JOBS: 1
+      RS_INFRA_REUSE_CARGO_TARGET_DIR: "1"
+      RS_INFRA_CARGO_RUN: "0"
+    steps:
+      - uses: actions/checkout@v6
+      - name: Configure Cargo target directory
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/target"
+          echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE/target" >> "$GITHUB_ENV"
+      - name: Check centralized infrastructure snapshot
+        run: ./update-infra.sh --check
+      - name: Prepare pinned local path dependencies
+        run: ./scripts/prepare-local-path-dependencies.sh
+      - name: Install configured coverage toolchain
+        run: ./.infra/bin/rust-toolchain.sh install --field build_toolchain --component llvm-tools-preview
+      - name: Install cargo-llvm-cov
+        run: |
+          toolchain=$(python3 -c 'import tomllib; from pathlib import Path; print(tomllib.loads(Path(".infra/tools/defaults.toml").read_text())["build_toolchain"])')
+          cargo "+${toolchain}" install --root "$RUNNER_TEMP/llvm-cov-tool" cargo-llvm-cov --version 0.8.6 --locked
+          echo "$RUNNER_TEMP/llvm-cov-tool/bin" >> "$GITHUB_PATH"
+      - name: Collect and check derive coverage
+        run: ./scripts/check-derive-coverage.sh
+      - name: Preserve derive coverage output
+        uses: actions/upload-artifact@v7
+        with:
+          name: derive-coverage-raw
+          path: target/derive-coverage
+          retention-days: 1
+          if-no-files-found: error
+
+  coverage-reports:
+    name: Coverage report gate
+    runs-on: ubuntu-latest
+    needs: [coverage, derive-coverage]
+    steps:
+      - name: Download project coverage output
+        uses: actions/download-artifact@v8
+        with:
+          name: project-coverage-raw
+          path: coverage-reports/project
+      - name: Download derive coverage output
+        uses: actions/download-artifact@v8
+        with:
+          name: derive-coverage-raw
+          path: coverage-reports/derive
+      - name: Upload complete coverage reports
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-reports
+          path: coverage-reports
+          retention-days: 14
+          if-no-files-found: error
+
+  pages:
+    name: Build Pages site
+    if: ${{ always() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && needs.rust-ci.result == 'success' && needs.coverage-reports.result == 'success' }}
+    needs: [rust-ci, coverage-reports]
+    outputs:
+      deploy: ${{ steps.pages-config.outputs.deploy }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Configure Cargo target directory
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/target"
+          echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE/target" >> "$GITHUB_ENV"
+      - name: Check centralized infrastructure snapshot
+        run: ./update-infra.sh --check
+      - name: Validate Pages configuration
+        id: pages-config
+        run: |
+          jq -e '.deploy | type == "boolean"' .infra/pages/pages.json >/dev/null
+          echo "deploy=$(jq -r .deploy .infra/pages/pages.json)" >> "$GITHUB_OUTPUT"
+      - name: Download complete coverage reports
+        uses: actions/download-artifact@v8
+        with:
+          name: coverage-reports
+          path: .
+      - name: Restore project coverage files for Pages
+        run: cp -a coverage-reports/project/. .
+      - name: Prepare pinned local path dependencies
+        run: ./scripts/prepare-local-path-dependencies.sh
+      - name: Install configured Rust toolchain
+        run: ./.infra/bin/rust-toolchain.sh install --field build_toolchain --component rust-src
+      - name: Build Pages site
+        run: ./.infra/bin/infra-tool.sh rs-infra-pages --project "$GITHUB_WORKSPACE" build
+      - name: Prepare Pages artifact
+        run: ./.infra/bin/infra-tool.sh rs-infra-pages --project "$GITHUB_WORKSPACE" artifact
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+
+  pages-deploy:
+    name: Deploy Pages
+    if: ${{ always() && needs.pages.result == 'success' && needs.pages.outputs.deploy == 'true' }}
+    needs: [pages]
+    runs-on: ubuntu-latest
     permissions:
-      contents: read
-      pull-requests: write
       pages: write
       id-token: write
-    uses: qubit-ltd/rs-infra-ci/.github/workflows/github-ci.yml@b531afdc0f7b8bf44d0477b114da2d1450c2e5c8
-    with:
-      derive-coverage: true
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/deploy-pages@v4

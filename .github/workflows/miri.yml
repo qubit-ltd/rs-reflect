@@ -11,23 +11,19 @@ jobs:
   borrowed-value-boundaries:
     name: Borrowed value mode boundaries
     runs-on: ubuntu-latest
+    env:
+      CARGO_BUILD_JOBS: 1
+      RS_INFRA_REUSE_CARGO_TARGET_DIR: "1"
+      RS_INFRA_CARGO_RUN: "0"
     steps:
       - uses: actions/checkout@v6
-        with:
-          path: rs-reflect
-      - uses: actions/checkout@v6
-        with:
-          repository: qubit-ltd/rs-atomic
-          ref: 2cc8150f019ba8827ece1d88327a8aa46af84f12
-          path: rs-atomic
-      - uses: actions/checkout@v6
-        with:
-          repository: qubit-ltd/rs-datatype
-          ref: d536eca31db43939bde8ce0ec3503fcb5daa237f
-          path: rs-datatype
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
-        with:
-          toolchain: nightly-2026-12-12
-          components: miri
+      - name: Configure Cargo target directory
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/target"
+          echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE/target" >> "$GITHUB_ENV"
+      - name: Prepare pinned local path dependencies
+        run: ./scripts/prepare-local-path-dependencies.sh
+      - name: Install configured Miri toolchain
+        run: ./.infra/bin/rust-toolchain.sh install --field nightly_toolchain --component miri --component rust-src
       - name: Check borrowed value boundaries with Miri
-        run: ./rs-reflect/scripts/check-miri.sh
+        run: ./scripts/check-miri.sh
