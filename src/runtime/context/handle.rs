@@ -325,7 +325,16 @@ impl ReflectionContext {
             }))
     }
 
-    /// Returns the process-wide lazily initialized reflection context.
+    /// Returns a handle to the process-wide lazily initialized reflection
+    /// context.
+    ///
+    /// The handle is available before its linked registration data is
+    /// materialized. The first query or call to [`initialize`](Self::initialize)
+    /// performs that work. Concurrent callers wait for the same build; a
+    /// same-thread recursive query from a registration callback panics rather
+    /// than deadlocking. A successful result and a returned `ContextError`
+    /// are both cached for the process lifetime. If a registration callback
+    /// panics, its unwind is not cached and a later call may retry.
     pub fn global() -> &'static Self {
         global::global_context()
     }
@@ -375,7 +384,13 @@ impl ReflectionContext {
         Ok(self)
     }
 
-    /// Reports whether this context's registrations have been initialized.
+    /// Reports whether registration initialization has completed.
+    ///
+    /// For an explicit context this is always `true`, because its data already
+    /// exists. For the global context this becomes `true` after initialization
+    /// completes, whether it returned data or a cached `ContextError`; it does
+    /// not indicate that initialization succeeded. A callback panic leaves the
+    /// global context uninitialized so a later access can retry.
     pub fn is_initialized(&self) -> bool {
         match &self.state {
             ContextState::Explicit(_) => true,

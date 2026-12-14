@@ -62,6 +62,11 @@ struct ConsumerModel {
 }
 
 #[Reflect]
+struct U32FieldOnlyConsumer {
+    value: u32,
+}
+
+#[Reflect]
 struct GenericConsumerModel<T>(T);
 
 #[Reflect]
@@ -228,6 +233,25 @@ fn test_external_consumer_can_use_context_bound_model_and_capability_contract() 
     let second_type = TypeDescriptor::of_in::<ConsumerModel>(&second);
     assert!(std::ptr::eq(second_type.context(), &second));
     assert!(second_type.find_capability::<ModelCapability>().unwrap().is_none());
+}
+
+#[test]
+fn test_field_metadata_resolves_u32_descriptor_without_registering_it_in_empty_context() {
+    let context = ReflectionContext::builder()
+        .build()
+        .expect("empty explicit context is valid");
+    let descriptor = TypeDescriptor::of_in::<U32FieldOnlyConsumer>(&context);
+    let field = descriptor.field("value").expect("the field is reflected");
+
+    let concrete = field
+        .find_concrete_type()
+        .expect("field metadata provides a concrete descriptor");
+    assert_eq!(concrete.type_id(), std::any::TypeId::of::<u32>());
+    assert!(std::ptr::eq(concrete.context(), &context));
+    assert!(context
+        .find_type_by_id(std::any::TypeId::of::<u32>())
+        .expect("type index lookup succeeds")
+        .is_none());
 }
 
 #[test]

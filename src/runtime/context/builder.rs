@@ -22,8 +22,13 @@ use crate::runtime::identity::ItemIdentity;
 use crate::runtime::identity::ItemKind;
 use crate::runtime::identity::StableItemId;
 
-/// Accumulates registrations and options used to construct a reflection
-/// context.
+/// Accumulates registrations and options used to construct an explicit
+/// reflection context.
+///
+/// `build` aggregates selected registration data into a context-local index.
+/// It does not initialize or mutate the process-wide global context. A
+/// builder may be created and built more than once; linked registration
+/// factories run when linked fragments are included, not when `build` runs.
 #[derive(Default)]
 pub struct ReflectionContextBuilder {
     /// Registrations accumulated for the context.

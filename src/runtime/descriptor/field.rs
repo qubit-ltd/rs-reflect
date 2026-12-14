@@ -581,7 +581,17 @@ impl<'ctx> FieldDescriptor<'ctx> {
         TypeExpression::new(self.metadata.type_expression, self.context())
     }
 
-    /// Looks up the concrete field type when it is registered in this context.
+    /// Returns a descriptor for the concrete field type in this context.
+    ///
+    /// Generated metadata may provide a factory that creates the descriptor
+    /// even when the type is absent from this context's type index. If no
+    /// factory is available, this method falls back to the context's `TypeId`
+    /// index. Context lookup errors are treated as absence; use
+    /// [`concrete_type`](Self::concrete_type) to preserve them.
+    ///
+    /// The returned descriptor always belongs to the same context as this
+    /// field. A descriptor from a metadata factory does not imply that its
+    /// type is registered in that context.
     pub fn find_concrete_type(self) -> Option<TypeDescriptor<'ctx>> {
         self.metadata
             .concrete_type
@@ -595,6 +605,11 @@ impl<'ctx> FieldDescriptor<'ctx> {
     }
 
     /// Resolves the concrete field type or returns the context/lookup failure.
+    ///
+    /// Unlike [`find_concrete_type`](Self::find_concrete_type), this method
+    /// preserves context lookup errors and reports an unindexed type as a
+    /// structured missing-type lookup error. Generated metadata factories are
+    /// used before consulting the context index.
     pub fn concrete_type(self) -> Result<TypeDescriptor<'ctx>, crate::runtime::error::ReflectionError> {
         if let Some(factory) = self.metadata.concrete_type {
             return Ok(factory(self.context()));

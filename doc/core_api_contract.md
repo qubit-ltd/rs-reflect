@@ -1,6 +1,6 @@
 # Core API Contract
 
-This document is an English contract summary for the vNext public API. The detailed normative specification remains [the Chinese core API redesign](2026-10-20-core-api-redesign.zh_CN.md).
+This document is the normative English contract for the vNext public API. Its Chinese counterpart is [核心 API 契约](core_api_contract.zh_CN.md).
 
 ## Context ownership
 
@@ -10,7 +10,7 @@ This document is an English contract summary for the vNext public API. The detai
 
 Singular lookup such as `field()` and `method()` succeeds only when exactly one matching declaration exists. Missing and ambiguous results remain structured errors. Collection access and explicit `lookup_*` methods provide optional or complete lookup states where appropriate.
 
-A field's `type_expression()` preserves the source-level type shape, including generic parameters and wrappers. `find_concrete_type()` returns a descriptor only when the context resolves a concrete reflected type. Callers must handle `None`; a source expression is not proof that its concrete type is registered.
+A field's `type_expression()` preserves the source-level type shape, including generic parameters and wrappers. `find_concrete_type()` returns the concrete descriptor in the field's context. Generated metadata can supply a descriptor through a type factory even when that type is absent from the context's `TypeId` index; otherwise the method falls back to that index. For example, a reflected struct containing only a `u32` field can produce a `u32` descriptor in an empty explicit context, while `context.find_type_by_id(TypeId::of::<u32>())` returns `None`. This result describes the field type but does not register `u32` in the context. `find_concrete_type()` maps context lookup errors to absence; `concrete_type()` preserves them as `ReflectionError::Context` and reports an unindexed type as a structured missing-type lookup error.
 
 `TypeId`, descriptor addresses, and diagnostic Rust names are process-local identities. Persisted or exchanged identifiers are the application's responsibility.
 
@@ -20,7 +20,15 @@ Typed access keeps owner and value types visible to Rust. Dynamic access checks 
 
 `TypeMismatch::expected()` and `actual()` return `std::any::TypeId`; `expected_name()` and `actual_name()` return diagnostic type names. The names are for display and are not stable identities.
 
-The 2026-11-01 contract revision records the current `TypeMismatch` accessors and context selection behavior: explicit contexts aggregate selected types and selected binding targets, while malformed linked capabilities fail context construction.
+Explicit contexts aggregate selected types and selected binding targets; malformed linked capabilities and conflicting registrations fail context construction.
+
+## Construction and recovery
+
+`TypeDescriptor::try_construction()` and `VariantDescriptor::try_construction()` distinguish context resolution failures from a valid context with no matching provider. The compatibility `construction()` entry point retains its shape-based fallback and therefore cannot report context-resolution errors; new checked callers should handle the `Result` from `try_construction()`. Convenience construct and update operations return context failures in their structured, non-exhaustive error enums and retain the owned input for recovery. `NamedFields::into_entries()` moves out named values in insertion order, preserving duplicate names, and `UpdateInput::into_parts()` returns the original base and replacements so callers can correct and retry.
+
+## Global context state
+
+`ReflectionContext::global()` returns the process-wide handle. Its linked registration data is aggregated lazily on first use. Other threads wait for the active build; recursive access from the initializing thread panics instead of deadlocking. Successful results and returned `ContextError`s are cached. A panic unwinds without caching a result, so a later access or waiting thread retries initialization. `is_initialized()` reports completion, not success: it is always true for explicit contexts and becomes true for the global context after either success or a returned error. The state contract is witnessed by [`src/runtime/tests/context.rs`](../src/runtime/tests/context.rs), including `test_global_initialization_caches_success_and_failure_without_holding_its_lock`, `test_global_initialization_recursive_reentry_child`, `test_global_initialization_concurrent_callers_share_one_arc`, and `test_global_initialization_waiter_restarts_after_initializer_panic`.
 
 ## Capabilities
 
