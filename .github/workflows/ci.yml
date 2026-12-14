@@ -79,7 +79,6 @@ jobs:
           cargo "+${toolchain}" test --locked -p qubit-reflect --test public_consumer_vnext_contract_tests --all-features
 
   rust-ci:
-    name: Rust CI
     runs-on: ubuntu-latest
     env:
       CARGO_BUILD_JOBS: 1
