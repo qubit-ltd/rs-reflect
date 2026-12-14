@@ -67,6 +67,15 @@ if [[ "$bootstrap_update" == false && ( -n "${RS_INFRA_SHARED_ROOT:-}" || -n "${
     [[ -n "${RS_INFRA_TOOLS_BIN:-}" && -f "$RS_INFRA_TOOLS_BIN" && -x "$RS_INFRA_TOOLS_BIN" ]] || { echo "error: RS_INFRA_TOOLS_BIN must be an executable file: ${RS_INFRA_TOOLS_BIN-<unset>}" >&2; exit 2; }
 fi
 
+select_manager_toolchain() {
+    local toolchain
+    manager_toolchain_env=()
+    if [[ -f "$shared_root/rust-toolchain.toml" ]]; then
+        toolchain=$(cd "$shared_root" && env -u RUSTUP_TOOLCHAIN rustup show active-toolchain)
+        manager_toolchain_env+=(-u RUSTC -u CARGO_BUILD_RUSTC "RUSTUP_TOOLCHAIN=${toolchain%% *}")
+    fi
+}
+
 manager_bin=
 if [[ "$bootstrap_update" == false && -n "${RS_INFRA_SHARED_ROOT:-}" && -x "${RS_INFRA_TOOLS_BIN:-}" ]]; then
     shared_root=$RS_INFRA_SHARED_ROOT
@@ -180,13 +189,16 @@ else
         echo "error: cached rs-infra-tools checkout does not match $manager_revision" >&2; exit 1;
     }
     if [[ "$bootstrap_update" == false ]]; then
-        manager_bin="$cache_root/tools/rs-infra-tools/$manager_revision/$(rustc -vV | awk '/^host:/ { print $2 }')/$(rustc --version | tr ' /' '__')/bin/rs-infra-tools"
+        select_manager_toolchain
+        manager_host=$(env "${manager_toolchain_env[@]}" rustc -vV | awk '/^host:/ { print $2 }')
+        manager_version=$(env "${manager_toolchain_env[@]}" rustc --version | tr ' /' '__')
+        manager_bin="$cache_root/tools/rs-infra-tools/$manager_revision/$manager_host/$manager_version/bin/rs-infra-tools"
     fi
     if [[ "$bootstrap_update" == false && ! -x "$manager_bin" ]]; then
         mkdir -p "$(dirname "$manager_bin")"
-        manager_target_dir=${CARGO_TARGET_DIR:-"$cache_root/build/manager/$manager_revision/$(rustc -vV | awk '/^host:/ { print $2 }')/$(rustc --version | tr ' /' '__')"}
-        infra_retry "fetch rs-infra-tools dependencies" env CARGO_TARGET_DIR="$manager_target_dir" cargo fetch --locked --manifest-path "$shared_root/Cargo.toml"
-        env CARGO_TARGET_DIR="$manager_target_dir" cargo build --release --locked --offline --manifest-path "$shared_root/Cargo.toml" \
+        manager_target_dir=${CARGO_TARGET_DIR:-"$cache_root/build/manager/$manager_revision/$manager_host/$manager_version"}
+        infra_retry "fetch rs-infra-tools dependencies" env "${manager_toolchain_env[@]}" CARGO_TARGET_DIR="$manager_target_dir" cargo fetch --locked --manifest-path "$shared_root/Cargo.toml"
+        env "${manager_toolchain_env[@]}" CARGO_TARGET_DIR="$manager_target_dir" cargo build --release --locked --offline --manifest-path "$shared_root/Cargo.toml" \
             --package qubit-infra-tools --bin rs-infra-tools
         mkdir -p "$(dirname "$manager_bin")"
         cp "$manager_target_dir/release/rs-infra-tools" "$manager_bin.tmp"
@@ -237,8 +249,49 @@ coverage_pending_status=0
 if [[ "$entrypoint" == ".infra/bin/coverage.sh" ]]; then
     coverage_lock_requested=true
 elif [[ "$entrypoint" == ".infra/bin/ci-check.sh" ]]; then
-    coverage_lock_requested=true
-    coverage_cleanup_needed=true
+    ci_check_only=
+    ci_check_only_set=false
+    ci_check_args=("$@")
+    for ((arg_index = 0; arg_index < ${#ci_check_args[@]}; arg_index++)); do
+        case "${ci_check_args[arg_index]}" in
+            --only=*)
+                ci_check_value=${ci_check_args[arg_index]#--only=}
+                ci_check_only="${ci_check_only:+$ci_check_only,}$ci_check_value"
+                ci_check_only_set=true
+                ;;
+            --only)
+                if (( arg_index + 1 < ${#ci_check_args[@]} )); then
+                    ci_check_value=${ci_check_args[arg_index + 1]}
+                    ci_check_only="${ci_check_only:+$ci_check_only,}$ci_check_value"
+                    ci_check_only_set=true
+                    ((arg_index += 1))
+                fi
+                ;;
+        esac
+    done
+    if [[ "$ci_check_only_set" == true ]]; then
+        if [[ ",$ci_check_only," == *,coverage,* ]]; then
+            coverage_lock_requested=true
+        fi
+    else
+        python_cmd=${RS_INFRA_PYTHON:-python3}
+        if [[ -f "$project_root/.infra/ci/ci.toml" ]] && \
+            "$python_cmd" - "$project_root/.infra/ci/ci.toml" <<'PYTHON'
+import sys
+import tomllib
+from pathlib import Path
+
+config = tomllib.loads(Path(sys.argv[1]).read_text())
+tasks = config.get("tasks", [])
+raise SystemExit(0 if isinstance(tasks, list) and "coverage" in tasks else 1)
+PYTHON
+        then
+            coverage_lock_requested=true
+        fi
+    fi
+    if [[ "$coverage_lock_requested" == true ]]; then
+        coverage_cleanup_needed=true
+    fi
 fi
 
 coverage_finish_report_backup() {
@@ -601,9 +654,11 @@ case "$entrypoint" in
                 --configs-only) prewarm_args=(prewarm --project "$project_root") ;;
             esac
         done
+        select_manager_toolchain
         manager_target_dir=${CARGO_TARGET_DIR:-"$cache_root/build/bootstrap-update/$manager_revision"}
         if env -u RUSTC -u RUSTC_WRAPPER -u RUSTC_WORKSPACE_WRAPPER -u RUSTUP_TOOLCHAIN \
-            -u RUSTFLAGS -u CARGO_ENCODED_RUSTFLAGS -u RUSTDOC CARGO_TARGET_DIR="$manager_target_dir" cargo run --locked \
+            -u RUSTFLAGS -u CARGO_ENCODED_RUSTFLAGS -u RUSTDOC "${manager_toolchain_env[@]}" \
+            CARGO_TARGET_DIR="$manager_target_dir" cargo run --locked \
             --manifest-path "$shared_root/Cargo.toml" \
             --package qubit-infra-tools --bin rs-infra-tools -- "${prewarm_args[@]}"; then
             :
@@ -624,6 +679,7 @@ case "$entrypoint" in
         fi
         ;;
     .infra/bin/ci-check.sh)
+        export RS_INFRA_CARGO_RUN=0
         if [[ "$coverage_lock_requested" == true ]]; then
             export RS_INFRA_CLEANUP_OWNER_PID=$$
         fi
