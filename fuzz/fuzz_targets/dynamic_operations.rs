@@ -8,10 +8,8 @@
 
 #![no_main]
 
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
-
 use libfuzzer_sys::fuzz_target;
+use qubit_atomic::atomic::primitive::AtomicUsize;
 use qubit_reflect::Reflect;
 use qubit_reflect::ReflectImpl;
 use qubit_reflect::ReflectionContext;
@@ -22,7 +20,7 @@ use qubit_reflect::value::DynamicOwned;
 use qubit_reflect::value::Local;
 
 const MAX_INPUT_BYTES: usize = 4_096;
-static DROPS: AtomicUsize = AtomicUsize::new(0);
+static DROPS: AtomicUsize = AtomicUsize::const_new(0);
 
 #[Reflect]
 struct DynamicRecord {
@@ -41,16 +39,16 @@ struct DropProbe;
 
 impl Drop for DropProbe {
     fn drop(&mut self) {
-        DROPS.fetch_add(1, Ordering::SeqCst);
+        DROPS.seq_cst().fetch_add(1);
     }
 }
 
 /// Resets the probe and verifies one recovered owned value is dropped exactly
 /// once by `operation`.
 fn assert_one_recovered_drop(operation: impl FnOnce(DropProbe)) {
-    DROPS.store(0, Ordering::SeqCst);
+    DROPS.store_seq_cst(0);
     operation(DropProbe);
-    assert_eq!(DROPS.load(Ordering::SeqCst), 1);
+    assert_eq!(DROPS.load_seq_cst(), 1);
 }
 
 fuzz_target!(|unbounded: &[u8]| {
@@ -82,7 +80,7 @@ fuzz_target!(|unbounded: &[u8]| {
             }
             2 => assert_one_recovered_drop(|replacement| {
                 let failure = field.set(&mut record, replacement).expect_err("wrong replacement type");
-                assert_eq!(DROPS.load(Ordering::SeqCst), 0);
+                assert_eq!(DROPS.load_seq_cst(), 0);
                 let (_error, replacement) = failure.into_parts();
                 drop(replacement);
             }),
@@ -94,7 +92,7 @@ fuzz_target!(|unbounded: &[u8]| {
                         Ok(_) => panic!("wrong invocation argument type"),
                         Err(failure) => failure,
                     };
-                assert_eq!(DROPS.load(Ordering::SeqCst), 0);
+                assert_eq!(DROPS.load_seq_cst(), 0);
                 drop(failure.into_invocation());
             }),
             _ => assert_one_recovered_drop(|value| {
@@ -105,7 +103,7 @@ fuzz_target!(|unbounded: &[u8]| {
                     Ok(_) => panic!("wrong construction field type"),
                     Err(failure) => failure,
                 };
-                assert_eq!(DROPS.load(Ordering::SeqCst), 0);
+                assert_eq!(DROPS.load_seq_cst(), 0);
                 drop(failure.into_input());
             }),
         }
