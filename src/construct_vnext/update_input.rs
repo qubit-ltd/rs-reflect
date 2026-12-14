@@ -90,4 +90,15 @@ impl<M: ValueMode> UpdateInput<M> {
         self.inner = self.inner.field_dynamic(name, value);
         self
     }
+
+    /// Splits this update into its owned base and named replacements.
+    pub fn into_parts(self) -> (DynamicOwned<M>, super::NamedFields<M>) {
+        let RuntimeUpdateInput { base, replacements } = self.inner;
+        (
+            base,
+            super::NamedFields {
+                inner: replacements,
+            },
+        )
+    }
 }
