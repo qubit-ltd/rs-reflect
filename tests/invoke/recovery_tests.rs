@@ -9,12 +9,11 @@
 use std::future::Future;
 use std::pin::pin;
 use std::sync::Arc;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
 use std::task::Context;
 use std::task::Poll;
 use std::task::Waker;
 
+use qubit_atomic::atomic::primitive::AtomicUsize;
 use qubit_reflect::Invocation;
 use qubit_reflect::InvocationOutput;
 use qubit_reflect::Reflect;
@@ -33,7 +32,7 @@ struct RecoveryPayload {
 
 impl Drop for RecoveryPayload {
     fn drop(&mut self) {
-        self.drops.fetch_add(1, Ordering::SeqCst);
+        self.drops.seq_cst().fetch_add(1);
     }
 }
 
@@ -95,11 +94,11 @@ fn test_recovery_owns_the_original_value_until_recovery_is_dropped() {
         panic!("payload type must fail the i32 parameter preflight");
     };
 
-    assert_eq!(drops.load(Ordering::SeqCst), 0);
+    assert_eq!(drops.load_seq_cst(), 0);
     let recovered = failure.into_invocation();
-    assert_eq!(drops.load(Ordering::SeqCst), 0);
+    assert_eq!(drops.load_seq_cst(), 0);
     drop(recovered);
-    assert_eq!(drops.load(Ordering::SeqCst), 1);
+    assert_eq!(drops.load_seq_cst(), 1);
 }
 
 #[test]

@@ -9,12 +9,11 @@
 use std::future::Future;
 use std::pin::pin;
 use std::rc::Rc;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
 use std::task::Context;
 use std::task::Poll;
 use std::task::Waker;
 
+use qubit_atomic::atomic::primitive::AtomicUsize;
 use qubit_reflect::Invocation;
 use qubit_reflect::Reflect;
 use qubit_reflect::ReflectImpl;
@@ -142,22 +141,22 @@ struct AsyncUnitTarget {
 impl AsyncUnitTarget {
     pub async fn run_implicit<T: qubit_reflect::__private::codegen_v4::descriptor::Reflect>(&self) {
         let _: std::marker::PhantomData<T> = std::marker::PhantomData;
-        self.calls.fetch_add(1, Ordering::SeqCst);
+        self.calls.seq_cst().fetch_add(1);
     }
 
     pub async fn run_implicit_thread_safe<T: qubit_reflect::__private::codegen_v4::descriptor::Reflect>(&self) {
         let _: std::marker::PhantomData<T> = std::marker::PhantomData;
-        self.calls.fetch_add(1, Ordering::SeqCst);
+        self.calls.seq_cst().fetch_add(1);
     }
 
     pub async fn run_explicit<T: qubit_reflect::__private::codegen_v4::descriptor::Reflect>(&self) -> () {
         let _: std::marker::PhantomData<T> = std::marker::PhantomData;
-        self.calls.fetch_add(1, Ordering::SeqCst);
+        self.calls.seq_cst().fetch_add(1);
     }
 
     pub async fn run_explicit_local<T: qubit_reflect::__private::codegen_v4::descriptor::Reflect>(&self) -> () {
         let _: std::marker::PhantomData<T> = std::marker::PhantomData;
-        self.calls.fetch_add(1, Ordering::SeqCst);
+        self.calls.seq_cst().fetch_add(1);
     }
 
     pub async fn pending_value<T: qubit_reflect::__private::codegen_v4::descriptor::Reflect>(&self) -> usize {
@@ -172,7 +171,7 @@ impl AsyncUnitTarget {
             }
         })
         .await;
-        self.calls.fetch_add(1, Ordering::SeqCst);
+        self.calls.seq_cst().fetch_add(1);
         7
     }
 }
@@ -195,19 +194,19 @@ fn test_async_unit_binding_runs_only_when_its_future_is_polled() {
     let output = method
         .invoke(Invocation::<Local>::on_ref(&target))
         .unwrap_or_else(|_| panic!("the async unit binding should invoke"));
-    assert_eq!(target.calls.load(Ordering::SeqCst), 0);
+    assert_eq!(target.calls.load_seq_cst(), 0);
     let mut future = pin!(
         output
             .into_future()
             .unwrap_or_else(|_| panic!("the async unit binding returns a future"))
     );
-    assert_eq!(target.calls.load(Ordering::SeqCst), 0);
+    assert_eq!(target.calls.load_seq_cst(), 0);
     let mut poll_context = Context::from_waker(Waker::noop());
     let Poll::Ready(output) = Future::poll(future.as_mut(), &mut poll_context) else {
         panic!("the unit future should complete immediately");
     };
     assert!(output.into_unit().is_ok());
-    assert_eq!(target.calls.load(Ordering::SeqCst), 1);
+    assert_eq!(target.calls.load_seq_cst(), 1);
 
     let method = context
         .type_of::<AsyncUnitTarget>()
@@ -225,7 +224,7 @@ fn test_async_unit_binding_runs_only_when_its_future_is_polled() {
         panic!("the implicitly unit-typed thread-safe future should complete immediately");
     };
     assert!(output.into_unit().is_ok());
-    assert_eq!(target.calls.load(Ordering::SeqCst), 2);
+    assert_eq!(target.calls.load_seq_cst(), 2);
 
     let method = context
         .type_of::<AsyncUnitTarget>()
@@ -243,13 +242,13 @@ fn test_async_unit_binding_runs_only_when_its_future_is_polled() {
         panic!("the explicitly unit-typed local future should complete immediately");
     };
     assert!(output.into_unit().is_ok());
-    assert_eq!(target.calls.load(Ordering::SeqCst), 3);
+    assert_eq!(target.calls.load_seq_cst(), 3);
 
     let method = context.type_of::<AsyncUnitTarget>().method("run_explicit").unwrap();
     let output = method
         .invoke(Invocation::<ThreadSafe>::on_ref(&target))
         .unwrap_or_else(|_| panic!("the thread-safe async unit binding should invoke"));
-    assert_eq!(target.calls.load(Ordering::SeqCst), 3);
+    assert_eq!(target.calls.load_seq_cst(), 3);
     let mut future = pin!(
         output
             .into_future()
@@ -259,7 +258,7 @@ fn test_async_unit_binding_runs_only_when_its_future_is_polled() {
         panic!("the thread-safe unit future should complete immediately");
     };
     assert!(output.into_unit().is_ok());
-    assert_eq!(target.calls.load(Ordering::SeqCst), 4);
+    assert_eq!(target.calls.load_seq_cst(), 4);
 
     let method = context.type_of::<AsyncUnitTarget>().method("pending_value").unwrap();
     let output = method
@@ -274,7 +273,7 @@ fn test_async_unit_binding_runs_only_when_its_future_is_polled() {
         Future::poll(future.as_mut(), &mut poll_context),
         Poll::Pending
     ));
-    assert_eq!(target.calls.load(Ordering::SeqCst), 4);
+    assert_eq!(target.calls.load_seq_cst(), 4);
     let Poll::Ready(output) = Future::poll(future.as_mut(), &mut poll_context) else {
         panic!("the second poll should complete the future");
     };
@@ -284,5 +283,5 @@ fn test_async_unit_binding_runs_only_when_its_future_is_polled() {
             .unwrap_or_else(|_| panic!("result should be owned usize")),
         7
     );
-    assert_eq!(target.calls.load(Ordering::SeqCst), 5);
+    assert_eq!(target.calls.load_seq_cst(), 5);
 }
