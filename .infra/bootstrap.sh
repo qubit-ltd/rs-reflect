@@ -249,49 +249,8 @@ coverage_pending_status=0
 if [[ "$entrypoint" == ".infra/bin/coverage.sh" ]]; then
     coverage_lock_requested=true
 elif [[ "$entrypoint" == ".infra/bin/ci-check.sh" ]]; then
-    ci_check_only=
-    ci_check_only_set=false
-    ci_check_args=("$@")
-    for ((arg_index = 0; arg_index < ${#ci_check_args[@]}; arg_index++)); do
-        case "${ci_check_args[arg_index]}" in
-            --only=*)
-                ci_check_value=${ci_check_args[arg_index]#--only=}
-                ci_check_only="${ci_check_only:+$ci_check_only,}$ci_check_value"
-                ci_check_only_set=true
-                ;;
-            --only)
-                if (( arg_index + 1 < ${#ci_check_args[@]} )); then
-                    ci_check_value=${ci_check_args[arg_index + 1]}
-                    ci_check_only="${ci_check_only:+$ci_check_only,}$ci_check_value"
-                    ci_check_only_set=true
-                    ((arg_index += 1))
-                fi
-                ;;
-        esac
-    done
-    if [[ "$ci_check_only_set" == true ]]; then
-        if [[ ",$ci_check_only," == *,coverage,* ]]; then
-            coverage_lock_requested=true
-        fi
-    else
-        python_cmd=${RS_INFRA_PYTHON:-python3}
-        if [[ -f "$project_root/.infra/ci/ci.toml" ]] && \
-            "$python_cmd" - "$project_root/.infra/ci/ci.toml" <<'PYTHON'
-import sys
-import tomllib
-from pathlib import Path
-
-config = tomllib.loads(Path(sys.argv[1]).read_text())
-tasks = config.get("tasks", [])
-raise SystemExit(0 if isinstance(tasks, list) and "coverage" in tasks else 1)
-PYTHON
-        then
-            coverage_lock_requested=true
-        fi
-    fi
-    if [[ "$coverage_lock_requested" == true ]]; then
-        coverage_cleanup_needed=true
-    fi
+    coverage_lock_requested=true
+    coverage_cleanup_needed=true
 fi
 
 coverage_finish_report_backup() {
@@ -679,7 +638,6 @@ case "$entrypoint" in
         fi
         ;;
     .infra/bin/ci-check.sh)
-        export RS_INFRA_CARGO_RUN=0
         if [[ "$coverage_lock_requested" == true ]]; then
             export RS_INFRA_CLEANUP_OWNER_PID=$$
         fi

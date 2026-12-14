@@ -64,7 +64,7 @@
     },
     ".infra/bootstrap.sh": {
       "executable": true,
-      "sha256": "6b4e1972e9dd9dca306400ad0c4eaea85bc15ee33c271e3c38a5003de24d4b2b"
+      "sha256": "78f9284a0a0853cb0da48e1d783dd92ba2cf828871f880d64bd88156be3d7cf6"
     },
     ".infra/dependency/policy.toml": {
       "executable": false,
