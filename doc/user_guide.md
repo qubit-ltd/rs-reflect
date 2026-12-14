@@ -161,6 +161,19 @@ fn lookup_demo(ty: qubit_reflect::TypeDescriptor<'_>) {
 
 ## Construct a customer
 
+For a descriptor-level construction plan, prefer `try_construction()`: it
+returns context-resolution failures separately from a valid context with no
+provider. The older `construction()` method remains available for source
+compatibility and keeps its field-shape fallback; use it only when that
+fallback is the behavior you want.
+
+```rust
+fn inspect_construction() {
+    let ty = qubit_reflect::TypeDescriptor::of::<NewCustomer>();
+    let _construction = ty.try_construction().expect("resolve construction context");
+}
+```
+
 Use a separate type with public reflected fields when callers are allowed to construct it. Checked construction requires every field and rejects values of the wrong Rust type; `into_input()` returns the rejected named input for correction or reporting. This example avoids skipped and private fields, and does not use unchecked construction.
 
 ```rust
@@ -193,7 +206,22 @@ fn construct_demo() {
             .field("email", String::from("ada@corp.example"))
             .field("credit_limit_cents", String::from("too many")),
     ).expect_err("wrong field type is rejected");
-    assert!(matches!(wrong_type.into_input(), RecoveredConstructionInput::Named(_)));
+    let RecoveredConstructionInput::Named(rejected) = wrong_type.into_input() else {
+        panic!("named input shape is retained");
+    };
+    let mut corrected = NamedFields::<Local>::new();
+    for (name, value) in rejected.into_entries() {
+        if name.as_ref() == "email" {
+            let email = value
+                .downcast::<String>()
+                .unwrap_or_else(|failure| panic!("email keeps its type: {failure:?}"));
+            corrected = corrected.field(name, email);
+        }
+    }
+    let customer = ty.construct::<NewCustomer, _>(
+        corrected.field("credit_limit_cents", 12_000_u64),
+    ).expect("corrected input can be retried");
+    assert_eq!(customer.credit_limit_cents, 12_000);
 }
 ```
 
@@ -226,10 +254,20 @@ fn update_owned_demo() {
     ).expect_err("wrong field type is rejected");
     assert_eq!(failure.base().downcast_ref::<NewCustomer>().expect("recover base").credit_limit_cents, 20_000);
     let recovered = failure.into_input();
-    let repeated_failure = ty.update::<NewCustomer, _>(recovered)
-        .expect_err("recovered replacement remains available for correction");
-    assert_eq!(repeated_failure.base().downcast_ref::<NewCustomer>().expect("recover base").credit_limit_cents, 20_000);
-    drop(repeated_failure.into_input());
+    let (base, replacements) = recovered.into_parts();
+    let mut email = None;
+    for (name, value) in replacements.into_entries() {
+        if name.as_ref() == "email" {
+            email = Some(value.downcast::<String>()
+                .unwrap_or_else(|failure| panic!("email keeps its type: {failure:?}")));
+        }
+    }
+    let updated = ty.update::<NewCustomer, _>(
+        UpdateInput::<Local>::from_dynamic(base)
+            .field("email", email.expect("email replacement was retained"))
+            .field("credit_limit_cents", 30_000_u64),
+    ).expect("corrected replacements can be retried");
+    assert_eq!(updated.credit_limit_cents, 30_000);
 }
 ```
 

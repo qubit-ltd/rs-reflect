@@ -1,6 +1,6 @@
 # 架构说明
 
-本文介绍 vNext 反射流程，以及它向应用代码提供的边界。英文契约摘要见 [Core API Contract](core_api_contract.md)，详细规范仍以[核心 API 重设计文档](2026-10-20-core-api-redesign.zh_CN.md)为准；`__private` 下生成的元数据属于带版本号的实现协议。
+本文介绍 vNext 反射流程，以及它向应用代码提供的边界。公开规范见[核心 API 契约](core_api_contract.zh_CN.md)及其[英文版本](core_api_contract.md)；`__private` 下生成的元数据属于带版本号的实现协议。
 
 ## 从声明到描述符
 
@@ -67,7 +67,7 @@ Capability 查询也绑定到 context。其契约由 capability 类型和适配�
 
 ## 延伸阅读
 
-- [核心 API 重设计规范](2026-10-20-core-api-redesign.zh_CN.md)是公开接口的详细正式规格。
+- [核心 API 契约](core_api_contract.zh_CN.md)是公开接口的正式规格。
 - [英文核心 API 契约摘要](core_api_contract.md)
 - [用户手册](user_guide.zh_CN.md)从应用视角串起字段更新与方法调用。
 - [English architecture](architecture.md)

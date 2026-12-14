@@ -157,6 +157,17 @@ fn lookup_demo(ty: qubit_reflect::TypeDescriptor<'_>) {
 
 ## 构造客户
 
+描述符级构造计划优先使用 `try_construction()`：它会把 context 解析错误与
+有效 context 中缺少 provider 区分开。旧的 `construction()` 为保持源码兼容仍然
+可用，并保留基于字段形状的回退；仅在需要该回退语义时使用。
+
+```rust
+fn inspect_construction() {
+    let ty = qubit_reflect::TypeDescriptor::of::<NewCustomer>();
+    let _construction = ty.try_construction().expect("解析构造 context");
+}
+```
+
 如果调用方可以构造某个类型，应为它使用字段公开且参与反射的独立类型。安全构造要求每个字段都有值，并拒绝 Rust 类型不匹配的值；`into_input()` 会归还被拒绝的命名输入，供修正或报告。示例不包含 skipped 或私有字段，也不使用 unchecked 构造。
 
 ```rust
@@ -189,7 +200,22 @@ fn construct_demo() {
             .field("email", String::from("ada@corp.example"))
             .field("credit_limit_cents", String::from("类型错误")),
     ).expect_err("拒绝错误字段类型");
-    assert!(matches!(wrong_type.into_input(), RecoveredConstructionInput::Named(_)));
+    let RecoveredConstructionInput::Named(rejected) = wrong_type.into_input() else {
+        panic!("命名输入形状会被保留");
+    };
+    let mut corrected = NamedFields::<Local>::new();
+    for (name, value) in rejected.into_entries() {
+        if name.as_ref() == "email" {
+            let email = value
+                .downcast::<String>()
+                .unwrap_or_else(|failure| panic!("email 类型应保留：{failure:?}"));
+            corrected = corrected.field(name, email);
+        }
+    }
+    let customer = ty.construct::<NewCustomer, _>(
+        corrected.field("credit_limit_cents", 12_000_u64),
+    ).expect("修正后的输入可以重试");
+    assert_eq!(customer.credit_limit_cents, 12_000);
 }
 ```
 
@@ -222,10 +248,20 @@ fn update_owned_demo() {
     ).expect_err("拒绝错误字段类型");
     assert_eq!(failure.base().downcast_ref::<NewCustomer>().expect("恢复基值").credit_limit_cents, 20_000);
     let recovered = failure.into_input();
-    let repeated_failure = ty.update::<NewCustomer, _>(recovered)
-        .expect_err("恢复的替换值仍可再次被拒绝");
-    assert_eq!(repeated_failure.base().downcast_ref::<NewCustomer>().expect("恢复基值").credit_limit_cents, 20_000);
-    drop(repeated_failure.into_input());
+    let (base, replacements) = recovered.into_parts();
+    let mut email = None;
+    for (name, value) in replacements.into_entries() {
+        if name.as_ref() == "email" {
+            email = Some(value.downcast::<String>()
+                .unwrap_or_else(|failure| panic!("email 类型应保留：{failure:?}")));
+        }
+    }
+    let updated = ty.update::<NewCustomer, _>(
+        UpdateInput::<Local>::from_dynamic(base)
+            .field("email", email.expect("email 替换值已保留"))
+            .field("credit_limit_cents", 30_000_u64),
+    ).expect("修正后的替换项可以重试");
+    assert_eq!(updated.credit_limit_cents, 30_000);
 }
 ```
 
