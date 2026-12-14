@@ -55,14 +55,14 @@ const SNIPPETS: &[Snippet] = &[
         heading: "## Read, update, and invoke",
         prefix_heading: Some("## Add reflection to a type"),
         derive: false,
-        main: "fn main() { let mut customer = Customer { email: String::new(), credit_limit_cents: 10_000, internal_note: String::new() }; update(&mut customer).expect(\"update customer\"); assert_eq!(customer.email, \"ada@corp.example\"); assert_eq!(customer.credit_limit_cents, 75_000); }",
+        main: "fn main() { let mut customer = Customer { email: String::new(), credit_limit_cents: 10_000, internal_note: String::new() }; update(&mut customer).expect(\"update customer\"); assert_eq!(customer.email, \"ada+75000@corp.example\"); assert_eq!(customer.credit_limit_cents, 75_000); }",
     },
     Snippet {
         file: "doc/user_guide.zh_CN.md",
         heading: "## 读取、更新和调用",
         prefix_heading: Some("## 在类型上启用反射"),
         derive: false,
-        main: "fn main() { let mut customer = Customer { email: String::new(), credit_limit_cents: 10_000, internal_note: String::new() }; update(&mut customer).expect(\"更新客户\"); assert_eq!(customer.email, \"ada@corp.example\"); assert_eq!(customer.credit_limit_cents, 75_000); }",
+        main: "fn main() { let mut customer = Customer { email: String::new(), credit_limit_cents: 10_000, internal_note: String::new() }; update(&mut customer).expect(\"更新客户\"); assert_eq!(customer.email, \"ada+75000@corp.example\"); assert_eq!(customer.credit_limit_cents, 75_000); }",
     },
     Snippet {
         file: "doc/user_guide.md",
