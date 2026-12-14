@@ -67,6 +67,14 @@ impl<M: ValueMode> NamedFields<M> {
         self.inner = self.inner.field_dynamic(name, value);
         self
     }
+
+    /// Moves the named values out in their original insertion order.
+    ///
+    /// Duplicate names and their owned values are preserved so callers can
+    /// inspect and selectively rebuild a failed input.
+    pub fn into_entries(self) -> Vec<(Box<str>, DynamicOwned<M>)> {
+        self.inner.entries
+    }
 }
 
 impl<M: ValueMode> Default for NamedFields<M> {
