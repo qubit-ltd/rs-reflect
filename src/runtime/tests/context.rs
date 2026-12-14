@@ -10,8 +10,7 @@ use std::process::Command;
 use std::process::Stdio;
 use std::sync::Arc;
 use std::sync::Mutex;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
+use qubit_atomic::atomic::primitive::AtomicUsize;
 use std::thread;
 use std::time::Duration;
 use std::time::Instant;
@@ -138,24 +137,24 @@ reflect_fixture!(FactoryRoot);
 reflect_fixture!(FactoryOutside);
 reflect_fixture!(FactoryDependency);
 
-static LINKED_FACTORY_ROOT_CALLS: AtomicUsize = AtomicUsize::new(0);
-static LINKED_FACTORY_OUTSIDE_CALLS: AtomicUsize = AtomicUsize::new(0);
-static LINKED_FACTORY_DEPENDENCY_CALLS: AtomicUsize = AtomicUsize::new(0);
+static LINKED_FACTORY_ROOT_CALLS: AtomicUsize = AtomicUsize::const_new(0);
+static LINKED_FACTORY_OUTSIDE_CALLS: AtomicUsize = AtomicUsize::const_new(0);
+static LINKED_FACTORY_DEPENDENCY_CALLS: AtomicUsize = AtomicUsize::const_new(0);
 static LINKED_FACTORY_CALL_ORDER: Mutex<Vec<&str>> = Mutex::new(Vec::new());
 
 fn linked_factory_root_registration() -> Registration {
-    LINKED_FACTORY_ROOT_CALLS.fetch_add(1, Ordering::SeqCst);
+    LINKED_FACTORY_ROOT_CALLS.seq_cst().fetch_add(1);
     LINKED_FACTORY_CALL_ORDER.lock().unwrap().push("root");
     Registration::metadata_only()
 }
 
 fn linked_factory_outside_registration() -> Registration {
-    LINKED_FACTORY_OUTSIDE_CALLS.fetch_add(1, Ordering::SeqCst);
+    LINKED_FACTORY_OUTSIDE_CALLS.seq_cst().fetch_add(1);
     Registration::metadata_only()
 }
 
 fn linked_factory_dependency_registration() -> Registration {
-    LINKED_FACTORY_DEPENDENCY_CALLS.fetch_add(1, Ordering::SeqCst);
+    LINKED_FACTORY_DEPENDENCY_CALLS.seq_cst().fetch_add(1);
     LINKED_FACTORY_CALL_ORDER.lock().unwrap().push("dependency");
     Registration::of::<FactoryDependency>()
 }
@@ -827,9 +826,9 @@ fn test_linked_target_closure_reports_missing_dependency_before_publishing_conte
 
 #[test]
 fn test_linked_target_selection_runs_only_selected_factories_each_time() {
-    LINKED_FACTORY_ROOT_CALLS.store(0, Ordering::SeqCst);
-    LINKED_FACTORY_OUTSIDE_CALLS.store(0, Ordering::SeqCst);
-    LINKED_FACTORY_DEPENDENCY_CALLS.store(0, Ordering::SeqCst);
+    LINKED_FACTORY_ROOT_CALLS.store_seq_cst(0);
+    LINKED_FACTORY_OUTSIDE_CALLS.store_seq_cst(0);
+    LINKED_FACTORY_DEPENDENCY_CALLS.store_seq_cst(0);
 
     for expected_calls in [1, 2] {
         LINKED_FACTORY_CALL_ORDER.lock().unwrap().clear();
@@ -837,9 +836,9 @@ fn test_linked_target_selection_runs_only_selected_factories_each_time() {
             .include_linked_for::<FactoryRoot>()
             .build()
             .expect("factory fixture context builds");
-        assert_eq!(LINKED_FACTORY_ROOT_CALLS.load(Ordering::SeqCst), expected_calls);
-        assert_eq!(LINKED_FACTORY_DEPENDENCY_CALLS.load(Ordering::SeqCst), expected_calls);
-        assert_eq!(LINKED_FACTORY_OUTSIDE_CALLS.load(Ordering::SeqCst), 0);
+        assert_eq!(LINKED_FACTORY_ROOT_CALLS.load_seq_cst(), expected_calls);
+        assert_eq!(LINKED_FACTORY_DEPENDENCY_CALLS.load_seq_cst(), expected_calls);
+        assert_eq!(LINKED_FACTORY_OUTSIDE_CALLS.load_seq_cst(), 0);
         assert_eq!(*LINKED_FACTORY_CALL_ORDER.lock().unwrap(), ["dependency", "root"],);
     }
 }
@@ -912,7 +911,7 @@ fn test_global_initialization_caches_success_and_failure_without_holding_its_loc
                 successful.state_lock_is_available(),
                 "initializer must run outside the state lock"
             );
-            success_calls.fetch_add(1, Ordering::SeqCst);
+            success_calls.seq_cst().fetch_add(1);
             Ok(crate::runtime::context::handle::data::ContextData::empty())
         })
         .expect("initialization succeeds");
@@ -921,14 +920,14 @@ fn test_global_initialization_caches_success_and_failure_without_holding_its_loc
         .expect("success is cached");
     assert!(Arc::ptr_eq(&success, &cached_success));
     assert!(successful.is_initialized());
-    assert_eq!(success_calls.load(Ordering::SeqCst), 1);
+    assert_eq!(success_calls.load_seq_cst(), 1);
 
     let failed = GlobalContext::new();
     assert!(!failed.is_initialized());
     let failure_calls = AtomicUsize::new(0);
     let first_error = failed
         .get_or_initialize(|| {
-            failure_calls.fetch_add(1, Ordering::SeqCst);
+            failure_calls.seq_cst().fetch_add(1);
             Err(crate::runtime::error::ContextError::new("fixture validation failed"))
         })
         .err()
@@ -939,7 +938,7 @@ fn test_global_initialization_caches_success_and_failure_without_holding_its_loc
         .expect("failure is cached");
     assert_eq!(first_error.message(), second_error.message());
     assert!(failed.is_initialized());
-    assert_eq!(failure_calls.load(Ordering::SeqCst), 1);
+    assert_eq!(failure_calls.load_seq_cst(), 1);
 }
 
 #[test]
@@ -1031,7 +1030,7 @@ fn test_global_initialization_concurrent_callers_share_one_arc() {
             entered_tx.send(()).expect("report caller ready");
             context
                 .get_or_initialize(|| {
-                    calls.fetch_add(1, Ordering::SeqCst);
+                    calls.seq_cst().fetch_add(1);
                     release_rx
                         .lock()
                         .expect("release receiver lock")
@@ -1051,7 +1050,7 @@ fn test_global_initialization_concurrent_callers_share_one_arc() {
         .into_iter()
         .map(|caller| caller.join().expect("caller thread completes"))
         .collect();
-    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert_eq!(calls.load_seq_cst(), 1);
     assert!(results.iter().all(|result| Arc::ptr_eq(&results[0], result)));
 }
 

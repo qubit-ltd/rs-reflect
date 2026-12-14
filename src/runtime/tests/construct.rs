@@ -10,8 +10,7 @@
 
 use std::any::TypeId;
 use std::sync::OnceLock;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
+use qubit_atomic::atomic::primitive::AtomicUsize;
 
 use crate::runtime::construct::ConstructField;
 use crate::runtime::construct::ConstructProvider;
@@ -65,11 +64,11 @@ struct Marker;
 #[derive(Debug)]
 struct Wrong;
 
-static FREEZE_PROVIDER_CALLS: AtomicUsize = AtomicUsize::new(0);
+static FREEZE_PROVIDER_CALLS: AtomicUsize = AtomicUsize::const_new(0);
 struct FreezeProbeProvider;
 impl ConstructProvider<Local> for FreezeProbeProvider {
     fn construct(&self, _: Vec<Option<DynamicOwned<Local>>>) -> DynamicOwned<Local> {
-        FREEZE_PROVIDER_CALLS.fetch_add(1, Ordering::SeqCst);
+        FREEZE_PROVIDER_CALLS.seq_cst().fetch_add(1);
         DynamicOwned::new(Record {
             count: 0,
             title: String::new(),
@@ -77,7 +76,7 @@ impl ConstructProvider<Local> for FreezeProbeProvider {
         })
     }
     fn update(&self, base: DynamicOwned<Local>, _: Vec<Option<DynamicOwned<Local>>>) -> DynamicOwned<Local> {
-        FREEZE_PROVIDER_CALLS.fetch_add(1, Ordering::SeqCst);
+        FREEZE_PROVIDER_CALLS.seq_cst().fetch_add(1);
         base
     }
 }
@@ -692,7 +691,7 @@ fn test_missing_provider_descriptor_reports_reason_and_recovers_input() {
 
 #[test]
 fn test_context_freezes_construction_plans_without_calling_providers() {
-    FREEZE_PROVIDER_CALLS.store(0, Ordering::SeqCst);
+    FREEZE_PROVIDER_CALLS.store_seq_cst(0);
     let context = crate::runtime::context::handle::builder::ReflectionContextBuilder::new()
         .register(
             crate::runtime::context::handle::registration::Registration::of::<Record>()
@@ -705,5 +704,5 @@ fn test_context_freezes_construction_plans_without_calling_providers() {
         .construction_plans()
         .expect("construction plans are indexed");
     assert_eq!(plans.len(), 1);
-    assert_eq!(FREEZE_PROVIDER_CALLS.load(Ordering::SeqCst), 0);
+    assert_eq!(FREEZE_PROVIDER_CALLS.load_seq_cst(), 0);
 }

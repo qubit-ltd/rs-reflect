@@ -7,8 +7,7 @@
 // =============================================================================
 
 use std::rc::Rc;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
+use qubit_atomic::atomic::primitive::AtomicUsize;
 
 use crate::runtime::descriptor::Reflect;
 use crate::runtime::descriptor::TypeRegistration;
@@ -21,12 +20,12 @@ use crate::runtime::value::DynamicValueKind;
 use crate::runtime::value::Local;
 use crate::runtime::value::ThreadSafe;
 
-static DROPS: AtomicUsize = AtomicUsize::new(0);
+static DROPS: AtomicUsize = AtomicUsize::const_new(0);
 
 struct Dropped;
 impl Drop for Dropped {
     fn drop(&mut self) {
-        DROPS.fetch_add(1, Ordering::SeqCst);
+        DROPS.seq_cst().fetch_add(1);
     }
 }
 impl Reflect for Dropped {
@@ -71,15 +70,15 @@ fn test_dynamic_owned_exposes_the_actual_value_as_any() {
 
 #[test]
 fn test_owned_value_is_dropped_exactly_once_after_failed_downcast_recovery() {
-    DROPS.store(0, Ordering::SeqCst);
+    DROPS.store_seq_cst(0);
     let value = DynamicOwned::<Local>::new(Dropped);
     let value = value
         .downcast::<u64>()
         .expect_err("wrong target type must fail")
         .into_value();
-    assert_eq!(DROPS.load(Ordering::SeqCst), 0);
+    assert_eq!(DROPS.load_seq_cst(), 0);
     drop(value);
-    assert_eq!(DROPS.load(Ordering::SeqCst), 1);
+    assert_eq!(DROPS.load_seq_cst(), 1);
 }
 
 #[test]

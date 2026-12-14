@@ -8,8 +8,7 @@
 
 use std::any::TypeId;
 use std::sync::Arc;
-use std::sync::atomic::AtomicU64;
-use std::sync::atomic::Ordering;
+use qubit_atomic::atomic::primitive::AtomicU64;
 
 use crate::runtime::capability::capabilities::Capabilities;
 use crate::runtime::capability::capability_target_id::CapabilityTargetId;
@@ -57,7 +56,7 @@ pub(crate) mod registration;
 use data::ContextData;
 use global::GlobalContext;
 
-static NEXT_CONTEXT_ID: AtomicU64 = AtomicU64::new(1);
+static NEXT_CONTEXT_ID: AtomicU64 = AtomicU64::const_new(1);
 
 /// Unique process-local identity of a reflection context instance.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -69,7 +68,7 @@ pub struct ReflectionContextId(
 impl ReflectionContextId {
     /// Allocates the next unique process-local context identity.
     fn next() -> Self {
-        Self(NEXT_CONTEXT_ID.fetch_add(1, Ordering::Relaxed))
+        Self(NEXT_CONTEXT_ID.relaxed().fetch_add(1))
     }
 }
 
