@@ -17,12 +17,17 @@ jobs:
           path: rs-reflect
       - uses: actions/checkout@v6
         with:
+          repository: qubit-ltd/rs-atomic
+          ref: 2cc8150f019ba8827ece1d88327a8aa46af84f12
+          path: rs-atomic
+      - uses: actions/checkout@v6
+        with:
           repository: qubit-ltd/rs-datatype
           ref: d536eca31db43939bde8ce0ec3503fcb5daa237f
           path: rs-datatype
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
-          toolchain: nightly-2026-06-05
+          toolchain: nightly-2026-12-12
           components: miri
       - name: Check borrowed value boundaries with Miri
         run: ./rs-reflect/scripts/check-miri.sh
