@@ -17,6 +17,8 @@ use crate::runtime::construct as runtime;
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum ConstructionError {
+    /// The reflection context could not resolve construction metadata.
+    Context(crate::error::ContextError),
     /// The selected target has no registered construction provider.
     MissingProvider,
     /// More than one provider matches the target.
@@ -113,6 +115,7 @@ impl std::error::Error for ConstructionError {}
 pub(super) fn public_construction_error(inner: &runtime::ConstructionError) -> ConstructionError {
     use runtime::ConstructionError as RuntimeError;
     match inner {
+        RuntimeError::Context(error) => ConstructionError::Context(error.clone()),
         RuntimeError::MissingProvider => ConstructionError::MissingProvider,
         RuntimeError::AmbiguousProvider { target, count } => ConstructionError::AmbiguousProvider {
             target: target.rust_name,

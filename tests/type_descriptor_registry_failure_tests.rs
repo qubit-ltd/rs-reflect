@@ -73,6 +73,10 @@ fn test_static_construction_shapes_remain_available_without_context_registration
 
     let named = context.type_of::<ContextIndependentShape>().construction();
     assert_eq!(named.shape(), ConstructionShape::Named);
+    assert_eq!(context.type_of::<ContextIndependentShape>()
+        .try_construction()
+        .expect("valid empty contexts resolve to an unavailable descriptor")
+        .shape(), ConstructionShape::Named);
     assert_eq!(
         named.availability(),
         ConstructionAvailability::Unavailable {

@@ -360,7 +360,7 @@ enum ConstructionIdentity {
 }
 
 /// Shape category supported by a construction provider.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(crate) enum ConstructionTargetKind {
     /// A struct target.
     Struct,
@@ -680,6 +680,8 @@ impl<'ctx> ConstructionDescriptor<'ctx> {
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum ConstructionError {
+    /// The reflection context could not resolve construction metadata.
+    Context(crate::runtime::error::ContextError),
     /// No construction provider is registered for the target.
     MissingProvider,
     /// More than one provider matches the target.
@@ -773,6 +775,8 @@ impl std::error::Error for ConstructionError {}
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum UpdateError {
+    /// The reflection context could not resolve update metadata.
+    Context(crate::runtime::error::ContextError),
     /// The supplied base value has the wrong Rust type.
     BaseTypeMismatch(
         /// Expected and actual base type identities.
@@ -892,6 +896,7 @@ impl From<ConstructionError> for UpdateError {
     /// * `error` — construction error to translate.
     fn from(error: ConstructionError) -> Self {
         match error {
+            ConstructionError::Context(error) => Self::Context(error),
             ConstructionError::MissingProvider => Self::MissingProvider,
             ConstructionError::AmbiguousProvider { target, count } => Self::AmbiguousProvider { target, count },
             ConstructionError::WrongTargetKind => Self::WrongTargetKind,

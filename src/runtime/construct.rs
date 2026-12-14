@@ -63,6 +63,19 @@ use crate::runtime::value::ValueFor;
 use crate::runtime::value::ValueMode;
 
 impl<'ctx> TypeDescriptor<'ctx> {
+    pub(crate) fn try_construction_runtime(
+        self,
+    ) -> Result<ConstructionDescriptor<'ctx>, crate::runtime::error::ContextError> {
+        let plans = self.construction_plans()?;
+        Ok(plans
+            .iter()
+            .copied()
+            .find(|plan| {
+                plan.target().kind == ConstructionTargetKind::Struct
+                    && plan.target().identity().type_id == self.type_id()
+            })
+            .unwrap_or_else(|| self.construction_runtime()))
+    }
     /// Returns construction capabilities for this reflected struct descriptor.
     ///
     /// An unavailable descriptor is returned when the type has no generated
@@ -95,6 +108,21 @@ impl<'ctx> TypeDescriptor<'ctx> {
 }
 
 impl<'ctx> VariantDescriptor<'ctx> {
+    pub(crate) fn try_construction_runtime(
+        self,
+    ) -> Result<ConstructionDescriptor<'ctx>, crate::runtime::error::ContextError> {
+        let owner = self.declaring_type();
+        let plans = owner.construction_plans()?;
+        Ok(plans
+            .iter()
+            .copied()
+            .find(|plan| {
+                plan.target().kind == ConstructionTargetKind::Variant
+                    && plan.target().identity().type_id == owner.type_id()
+                    && plan.target().variant_index == Some(self.index())
+            })
+            .unwrap_or_else(|| self.construction_runtime()))
+    }
     /// Returns construction capabilities for this explicitly selected variant.
     pub(crate) fn construction_runtime(self) -> ConstructionDescriptor<'ctx> {
         let owner = self.declaring_type();
