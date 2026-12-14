@@ -44,6 +44,9 @@ impl<M: ValueMode> fmt::Debug for UpdateFailure<M> {
 }
 
 impl<M: ValueMode> UpdateFailure<M> {
+    pub(crate) fn from_context(error: crate::error::ContextError, input: UpdateInput<M>) -> Self {
+        Self::new(runtime::UpdateFailure::new(runtime::UpdateError::Context(error), input.inner))
+    }
     /// Wraps a runtime input value produced by the corresponding public
     /// builder. # Parameters
     ///

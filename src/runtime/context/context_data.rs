@@ -8,6 +8,7 @@
 
 use std::any::TypeId;
 use std::collections::HashMap;
+use std::collections::HashSet;
 use std::sync::Arc;
 
 #[path = "method_entry.rs"]
@@ -142,6 +143,7 @@ impl ContextData {
         let mut impl_application_origins = Vec::<(&'static ImplApplicationMetadata, RegistrationOrigin)>::new();
         let mut registered_shapes = HashMap::<TypeId, &'static TypeKindMetadata>::new();
         let mut construction_plans = HashMap::<TypeId, Vec<&'static ConstructionPlan>>::new();
+        let mut construction_plan_targets = HashSet::new();
         let mut trait_objects = HashMap::<TypeId, TraitObjectRegistration>::new();
         let mut type_definition_origins = HashMap::<TypeDefinitionId, Vec<RegistrationOrigin>>::new();
         let mut trait_definition_origins = HashMap::<TraitDefinitionId, Vec<RegistrationOrigin>>::new();
@@ -248,6 +250,18 @@ impl ContextData {
                         ),
                     }])
                     .expect("one context issue is nonempty"));
+                }
+                let target = &plan.target;
+                let key = (type_id, target.kind, target.variant_index);
+                if !construction_plan_targets.insert(key) {
+                    let reason = match target.variant_index {
+                        Some(index) => format!("duplicate construction plan for variant index {index}"),
+                        None => "duplicate struct construction plan".to_owned(),
+                    };
+                    return Err(ContextError::from_issues(vec![ContextIssue::InvalidMetadata {
+                        item: type_identity(type_id),
+                        reason: MetadataValidationError::new(reason),
+                    }]).expect("one context issue is nonempty"));
                 }
                 construction_plans
                     .entry(plan.target.identity().type_id)
@@ -1595,6 +1609,66 @@ mod tests {
         ConstructionProviders::from_runtime_providers(None, None),
         ConstructionAvailability::Available,
     );
+    static DUPLICATE_TARGET_CONSTRUCTION_PLAN: ConstructionPlan = ConstructionPlan::for_type::<Target>(
+        ConstructionShape::Unit,
+        &[],
+        ConstructionProviders::from_runtime_providers(None, None),
+        ConstructionAvailability::Available,
+    );
+    static TARGET_VARIANT_PLAN: ConstructionPlan = ConstructionPlan::for_variant::<Target>(
+        0,
+        ConstructionShape::Unit,
+        &[],
+        ConstructionProviders::from_runtime_providers(None, None),
+        ConstructionAvailability::Available,
+    );
+    static DUPLICATE_TARGET_VARIANT_PLAN: ConstructionPlan = ConstructionPlan::for_variant::<Target>(
+        0,
+        ConstructionShape::Unit,
+        &[],
+        ConstructionProviders::from_runtime_providers(None, None),
+        ConstructionAvailability::Available,
+    );
+    static DISTINCT_TARGET_VARIANT_PLAN: ConstructionPlan = ConstructionPlan::for_variant::<Target>(
+        1,
+        ConstructionShape::Unit,
+        &[],
+        ConstructionProviders::from_runtime_providers(None, None),
+        ConstructionAvailability::Available,
+    );
+
+    #[test]
+    fn test_rejects_duplicate_struct_construction_plans() {
+        let error = match ContextData::build(vec![Registration::of::<Target>()
+            .with_construction_plan(&TARGET_CONSTRUCTION_PLAN)
+            .with_construction_plan(&DUPLICATE_TARGET_CONSTRUCTION_PLAN)]) {
+            Ok(_) => panic!("one struct target cannot select between construction providers"),
+            Err(error) => error,
+        };
+        assert!(matches!(error.primary_issue(), ContextIssue::InvalidMetadata { reason, .. }
+            if reason.to_string().contains("duplicate struct construction plan")));
+    }
+
+    #[test]
+    fn test_rejects_duplicate_variant_construction_plans() {
+        let error = match ContextData::build(vec![Registration::of::<Target>()
+            .with_construction_plan(&TARGET_VARIANT_PLAN)
+            .with_construction_plan(&DUPLICATE_TARGET_VARIANT_PLAN)]) {
+            Ok(_) => panic!("one variant target cannot select between construction providers"),
+            Err(error) => error,
+        };
+        assert!(matches!(error.primary_issue(), ContextIssue::InvalidMetadata { reason, .. }
+            if reason.to_string().contains("variant index 0")));
+    }
+
+    #[test]
+    fn test_accepts_distinct_variant_construction_plans() {
+        let context = ContextData::build(vec![Registration::of::<Target>()
+            .with_construction_plan(&TARGET_VARIANT_PLAN)
+            .with_construction_plan(&DISTINCT_TARGET_VARIANT_PLAN)])
+        .expect("different variant indices identify different construction targets");
+        assert_eq!(context.construction_plans(TypeId::of::<Target>()).len(), 2);
+    }
     #[test]
     fn test_keeps_unlinked_trait_application_unresolved_despite_matching_path() {
         let registration = Registration::metadata_only()

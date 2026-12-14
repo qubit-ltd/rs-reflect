@@ -72,6 +72,16 @@ impl<M: ValueMode> ConstructionFailure<M> {
         self.recovery
     }
 }
+
+impl<M: super::ConstructionMode> ConstructionFailure<M> {
+    pub(crate) fn from_context<I>(error: crate::error::ContextError, input: I) -> Self
+    where
+        I: super::ConstructionInputMode<Mode = M> + super::ConstructionInput<M>,
+    {
+        let input = input.__into_runtime().into_inner();
+        Self::new(runtime::ConstructionFailure::new(runtime::ConstructionError::Context(error), input))
+    }
+}
 impl<M: ValueMode> RecoverableFailure for ConstructionFailure<M> {
     /// Public error category returned by the recoverable failure contract.
     type Error = ConstructionError;

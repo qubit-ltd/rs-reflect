@@ -22,6 +22,9 @@ pub struct RuntimeConstructionInput<M: ValueMode> {
 }
 
 impl<M: ValueMode> RuntimeConstructionInput<M> {
+    pub(crate) fn into_inner(self) -> runtime::input::ConstructionInputValue<M> {
+        self.inner
+    }
     /// Wraps a runtime input value produced by the corresponding public
     /// builder. # Parameters
     ///

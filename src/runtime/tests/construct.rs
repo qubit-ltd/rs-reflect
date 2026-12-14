@@ -84,10 +84,35 @@ impl ConstructProvider<Local> for FreezeProbeProvider {
 }
 static FREEZE_PROVIDER: FreezeProbeProvider = FreezeProbeProvider;
 static FREEZE_PLAN: OnceLock<ConstructionPlan> = OnceLock::new();
+static DUPLICATE_FREEZE_PLAN: OnceLock<ConstructionPlan> = OnceLock::new();
+static DUPLICATE_CHOICE_PLAN: OnceLock<ConstructionPlan> = OnceLock::new();
 
 fn freeze_probe_plan() -> &'static ConstructionPlan {
     FREEZE_PLAN.get_or_init(|| {
         ConstructionPlan::for_type::<Record>(
+            ConstructionShape::Unit,
+            &[],
+            ConstructionProviders::from_runtime_providers(Some(&FREEZE_PROVIDER), None),
+            ConstructionAvailability::Available,
+        )
+    })
+}
+
+fn duplicate_freeze_probe_plan() -> &'static ConstructionPlan {
+    DUPLICATE_FREEZE_PLAN.get_or_init(|| {
+        ConstructionPlan::for_type::<Record>(
+            ConstructionShape::Unit,
+            &[],
+            ConstructionProviders::from_runtime_providers(Some(&FREEZE_PROVIDER), None),
+            ConstructionAvailability::Available,
+        )
+    })
+}
+
+fn duplicate_choice_plan() -> &'static ConstructionPlan {
+    DUPLICATE_CHOICE_PLAN.get_or_init(|| {
+        ConstructionPlan::for_variant::<Choice>(
+            1,
             ConstructionShape::Unit,
             &[],
             ConstructionProviders::from_runtime_providers(Some(&FREEZE_PROVIDER), None),
@@ -706,5 +731,50 @@ fn test_context_freezes_construction_plans_without_calling_providers() {
         .construction_plans()
         .expect("construction plans are indexed");
     assert_eq!(plans.len(), 1);
+    assert_eq!(FREEZE_PROVIDER_CALLS.load_seq_cst(), 0);
+}
+
+#[test]
+fn test_builder_rejects_duplicate_struct_plans_before_provider_execution() {
+    FREEZE_PROVIDER_CALLS.store_seq_cst(0);
+    let error = match crate::runtime::context::handle::builder::ReflectionContextBuilder::new()
+        .register(
+            crate::runtime::context::handle::registration::Registration::of::<Record>()
+                .with_construction_plan(freeze_probe_plan())
+                .with_construction_plan(duplicate_freeze_probe_plan()),
+        )
+        .build()
+    {
+        Ok(_) => panic!("duplicate struct providers must be rejected during context build"),
+        Err(error) => error,
+    };
+    assert!(matches!(
+        error.primary_issue(),
+        crate::runtime::error::ContextIssue::InvalidMetadata { reason, .. }
+            if reason.to_string().contains("duplicate struct construction plan")
+    ));
+    assert_eq!(FREEZE_PROVIDER_CALLS.load_seq_cst(), 0);
+}
+
+#[test]
+fn test_builder_rejects_duplicate_variant_plans_before_provider_execution() {
+    FREEZE_PROVIDER_CALLS.store_seq_cst(0);
+    let first_plan = Box::leak(Box::new(choice_variant_plan()));
+    let error = match crate::runtime::context::handle::builder::ReflectionContextBuilder::new()
+        .register(
+            crate::runtime::context::handle::registration::Registration::of::<Choice>()
+                .with_construction_plan(first_plan)
+                .with_construction_plan(duplicate_choice_plan()),
+        )
+        .build()
+    {
+        Ok(_) => panic!("duplicate variant providers must be rejected during context build"),
+        Err(error) => error,
+    };
+    assert!(matches!(
+        error.primary_issue(),
+        crate::runtime::error::ContextIssue::InvalidMetadata { reason, .. }
+            if reason.to_string().contains("variant index 1")
+    ));
     assert_eq!(FREEZE_PROVIDER_CALLS.load_seq_cst(), 0);
 }

@@ -18,6 +18,8 @@ use crate::runtime::construct as runtime;
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum UpdateError {
+    /// The reflection context could not resolve update metadata.
+    Context(crate::error::ContextError),
     /// The supplied base value is not of the type being updated.
     BaseTypeMismatch(
         /// Expected base type and type supplied by the caller.
@@ -135,6 +137,7 @@ impl std::error::Error for UpdateError {}
 pub(super) fn public_update_error(inner: &runtime::UpdateError) -> UpdateError {
     use runtime::UpdateError as RuntimeError;
     match inner {
+        RuntimeError::Context(error) => UpdateError::Context(error.clone()),
         RuntimeError::BaseTypeMismatch(mismatch) => {
             UpdateError::BaseTypeMismatch(super::internal::public_mismatch(mismatch))
         }

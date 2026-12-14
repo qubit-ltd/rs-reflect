@@ -17,10 +17,18 @@ use crate::construct_vnext::ConstructionMode;
 use crate::construct_vnext::ConstructionTarget;
 use crate::construct_vnext::UpdateFailure;
 use crate::construct_vnext::UpdateInput;
+use crate::error::ContextError;
 use crate::value::DynamicOwned;
 use crate::value::ValueFor;
 
 impl<'ctx> TypeDescriptor<'ctx> {
+    /// Resolves construction metadata while preserving context lookup errors.
+    pub fn try_construction(self) -> Result<ConstructionDescriptor<'ctx>, ContextError> {
+        Ok(ConstructionDescriptor::new(
+            self.try_construction_runtime()?,
+            ConstructionTarget::Struct(self),
+        ))
+    }
     /// Returns the construction plan and availability for this struct target.
     pub fn construction(self) -> ConstructionDescriptor<'ctx> {
         ConstructionDescriptor::new(self.construction_runtime(), ConstructionTarget::Struct(self))
@@ -43,7 +51,11 @@ impl<'ctx> TypeDescriptor<'ctx> {
         T: ValueFor<I::Mode>,
         I: ConstructionInputMode + ConstructionInput<I::Mode>,
     {
-        self.construction().construct(input)
+        let descriptor = match self.try_construction() {
+            Ok(descriptor) => descriptor,
+            Err(error) => return Err(ConstructionFailure::from_context(error, input)),
+        };
+        descriptor.construct(input)
     }
 
     /// Constructs this struct as a typed owned value while bypassing reflected
@@ -67,7 +79,11 @@ impl<'ctx> TypeDescriptor<'ctx> {
         T: ValueFor<I::Mode>,
         I: ConstructionInputMode + ConstructionInput<I::Mode>,
     {
-        unsafe { self.construction().construct_unchecked(input) }
+        let descriptor = match self.try_construction() {
+            Ok(descriptor) => descriptor,
+            Err(error) => return Err(ConstructionFailure::from_context(error, input)),
+        };
+        unsafe { descriptor.construct_unchecked(input) }
     }
 
     /// Constructs this struct as a dynamic owned value after validating its
@@ -85,7 +101,11 @@ impl<'ctx> TypeDescriptor<'ctx> {
     where
         I: ConstructionInputMode + ConstructionInput<I::Mode>,
     {
-        self.construction().construct_dynamic(input)
+        let descriptor = match self.try_construction() {
+            Ok(descriptor) => descriptor,
+            Err(error) => return Err(ConstructionFailure::from_context(error, input)),
+        };
+        descriptor.construct_dynamic(input)
     }
 
     /// Constructs this struct as a dynamic owned value while bypassing
@@ -110,7 +130,11 @@ impl<'ctx> TypeDescriptor<'ctx> {
     where
         I: ConstructionInputMode + ConstructionInput<I::Mode>,
     {
-        unsafe { self.construction().construct_dynamic_unchecked(input) }
+        let descriptor = match self.try_construction() {
+            Ok(descriptor) => descriptor,
+            Err(error) => return Err(ConstructionFailure::from_context(error, input)),
+        };
+        unsafe { descriptor.construct_dynamic_unchecked(input) }
     }
 
     /// Updates an owned struct value after validating its type and every field
@@ -130,7 +154,11 @@ impl<'ctx> TypeDescriptor<'ctx> {
         T: ValueFor<M>,
         M: ConstructionMode,
     {
-        self.construction().update(input)
+        let descriptor = match self.try_construction() {
+            Ok(descriptor) => descriptor,
+            Err(error) => return Err(UpdateFailure::from_context(error, input)),
+        };
+        descriptor.update(input)
     }
 
     /// Updates a typed owned struct value while bypassing reflected field
@@ -154,7 +182,11 @@ impl<'ctx> TypeDescriptor<'ctx> {
         T: ValueFor<M>,
         M: ConstructionMode,
     {
-        unsafe { self.construction().update_unchecked(input) }
+        let descriptor = match self.try_construction() {
+            Ok(descriptor) => descriptor,
+            Err(error) => return Err(UpdateFailure::from_context(error, input)),
+        };
+        unsafe { descriptor.update_unchecked(input) }
     }
 
     /// Updates a dynamic owned struct value after validating its type and field
@@ -172,7 +204,11 @@ impl<'ctx> TypeDescriptor<'ctx> {
         self,
         input: UpdateInput<M>,
     ) -> Result<DynamicOwned<M>, UpdateFailure<M>> {
-        self.construction().update_dynamic(input)
+        let descriptor = match self.try_construction() {
+            Ok(descriptor) => descriptor,
+            Err(error) => return Err(UpdateFailure::from_context(error, input)),
+        };
+        descriptor.update_dynamic(input)
     }
 
     /// Updates a dynamic owned struct value while bypassing reflected field
@@ -194,6 +230,10 @@ impl<'ctx> TypeDescriptor<'ctx> {
         self,
         input: UpdateInput<M>,
     ) -> Result<DynamicOwned<M>, UpdateFailure<M>> {
-        unsafe { self.construction().update_dynamic_unchecked(input) }
+        let descriptor = match self.try_construction() {
+            Ok(descriptor) => descriptor,
+            Err(error) => return Err(UpdateFailure::from_context(error, input)),
+        };
+        unsafe { descriptor.update_dynamic_unchecked(input) }
     }
 }

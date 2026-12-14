@@ -62,7 +62,31 @@ use crate::runtime::value::TypeMismatch;
 use crate::runtime::value::ValueFor;
 use crate::runtime::value::ValueMode;
 
+fn resolve_target_plan<'ctx>(
+    plans: &[ConstructionDescriptor<'ctx>],
+    target: ConstructionTarget,
+) -> Option<ConstructionDescriptor<'ctx>> {
+    let target_identity = target.identity();
+    plans.iter().copied().find(|plan| {
+        let plan_target = plan.target();
+        plan_target.kind == target.kind
+            && plan_target.identity().type_id == target_identity.type_id
+            && plan_target.variant_index == target.variant_index
+    })
+}
+
 impl<'ctx> TypeDescriptor<'ctx> {
+    pub(crate) fn try_construction_runtime(
+        self,
+    ) -> Result<ConstructionDescriptor<'ctx>, crate::runtime::error::ContextError> {
+        let plans = self.construction_plans()?;
+        let target = ConstructionTarget::for_runtime(
+            self.type_identity(),
+            ConstructionTargetKind::Struct,
+            None,
+        );
+        Ok(resolve_target_plan(&plans, target).unwrap_or_else(|| self.unavailable_construction_runtime()))
+    }
     /// Returns construction capabilities for this reflected struct descriptor.
     ///
     /// An unavailable descriptor is returned when the type has no generated
@@ -70,11 +94,18 @@ impl<'ctx> TypeDescriptor<'ctx> {
     /// construction.
     pub(crate) fn construction_runtime(self) -> ConstructionDescriptor<'ctx> {
         let plans = self.construction_plans().unwrap_or_default();
-        if let Some(plan) = plans.iter().find(|plan| {
-            plan.target().kind == ConstructionTargetKind::Struct && plan.target().identity().type_id == self.type_id()
-        }) {
-            return *plan;
+        let target = ConstructionTarget::for_runtime(
+            self.type_identity(),
+            ConstructionTargetKind::Struct,
+            None,
+        );
+        if let Some(plan) = resolve_target_plan(&plans, target) {
+            return plan;
         }
+        self.unavailable_construction_runtime()
+    }
+
+    fn unavailable_construction_runtime(self) -> ConstructionDescriptor<'ctx> {
         let shape_metadata = self.shape_metadata().copied();
         let shape = self.construction_shape_metadata().unwrap_or(match shape_metadata {
             Some(TypeKindMetadata::Struct(fields)) if !fields.is_empty() => ConstructionShape::Named,
@@ -95,17 +126,35 @@ impl<'ctx> TypeDescriptor<'ctx> {
 }
 
 impl<'ctx> VariantDescriptor<'ctx> {
+    pub(crate) fn try_construction_runtime(
+        self,
+    ) -> Result<ConstructionDescriptor<'ctx>, crate::runtime::error::ContextError> {
+        let owner = self.declaring_type();
+        let plans = owner.construction_plans()?;
+        let target = ConstructionTarget::for_runtime(
+            owner.type_identity(),
+            ConstructionTargetKind::Variant,
+            Some(self.index()),
+        );
+        Ok(resolve_target_plan(&plans, target).unwrap_or_else(|| self.unavailable_construction_runtime()))
+    }
     /// Returns construction capabilities for this explicitly selected variant.
     pub(crate) fn construction_runtime(self) -> ConstructionDescriptor<'ctx> {
         let owner = self.declaring_type();
         let plans = owner.construction_plans().unwrap_or_default();
-        if let Some(plan) = plans.iter().find(|plan| {
-            plan.target().kind == ConstructionTargetKind::Variant
-                && plan.target().identity().type_id == owner.type_id()
-                && plan.target().variant_index == Some(self.index())
-        }) {
-            return *plan;
+        let target = ConstructionTarget::for_runtime(
+            owner.type_identity(),
+            ConstructionTargetKind::Variant,
+            Some(self.index()),
+        );
+        if let Some(plan) = resolve_target_plan(&plans, target) {
+            return plan;
         }
+        self.unavailable_construction_runtime()
+    }
+
+    fn unavailable_construction_runtime(self) -> ConstructionDescriptor<'ctx> {
+        let owner = self.declaring_type();
         let shape = match self.shape() {
             crate::runtime::descriptor::variant::VariantShape::Struct => ConstructionShape::Named,
             crate::runtime::descriptor::variant::VariantShape::Tuple => ConstructionShape::Positional,
