@@ -18,6 +18,87 @@ use qubit_reflect::construct::UnitFields;
 use qubit_reflect::construct::UpdateInput;
 use qubit_reflect::value::Local;
 
+thread_local! {
+    static ENUM_DROP_COUNT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[Reflect]
+pub enum DropProbe {
+    Named { value: String },
+    Tuple(String),
+}
+
+impl Drop for DropProbe {
+    fn drop(&mut self) {
+        ENUM_DROP_COUNT.with(|count| count.set(count.get() + 1));
+    }
+}
+
+#[test]
+fn test_enum_variant_construction_and_field_access_preserve_drop_values() {
+    ENUM_DROP_COUNT.with(|count| count.set(0));
+    let descriptor = TypeDescriptor::of::<DropProbe>();
+
+    let mut named: DropProbe = descriptor
+        .variant("Named")
+        .expect("named variant exists")
+        .construct(NamedFields::<Local>::new().field("value", String::from("before")))
+        .expect("named variant constructs");
+    let named_field = descriptor
+        .variant("Named")
+        .expect("named variant exists")
+        .field("value")
+        .expect("named field exists");
+    assert_eq!(
+        named_field
+            .get::<DropProbe, String>(&named)
+            .expect("named field is readable"),
+        "before"
+    );
+    named_field
+        .set(&mut named, String::from("after"))
+        .expect("named field is writable");
+    assert_eq!(
+        named_field
+            .get::<DropProbe, String>(&named)
+            .expect("updated named field is readable"),
+        "after"
+    );
+    ENUM_DROP_COUNT.with(|count| assert_eq!(count.get(), 0));
+    drop(named);
+    ENUM_DROP_COUNT.with(|count| assert_eq!(count.get(), 1));
+
+    ENUM_DROP_COUNT.with(|count| count.set(0));
+    let mut tuple: DropProbe = descriptor
+        .variant("Tuple")
+        .expect("tuple variant exists")
+        .construct(PositionalFields::<Local>::new().value(String::from("before")))
+        .expect("tuple variant constructs");
+    let tuple_field = descriptor
+        .variant("Tuple")
+        .expect("tuple variant exists")
+        .field("0")
+        .expect("tuple field exists");
+    assert_eq!(
+        tuple_field
+            .get::<DropProbe, String>(&tuple)
+            .expect("tuple field is readable"),
+        "before"
+    );
+    tuple_field
+        .set(&mut tuple, String::from("after"))
+        .expect("tuple field is writable");
+    assert_eq!(
+        tuple_field
+            .get::<DropProbe, String>(&tuple)
+            .expect("updated tuple field is readable"),
+        "after"
+    );
+    ENUM_DROP_COUNT.with(|count| assert_eq!(count.get(), 0));
+    drop(tuple);
+    ENUM_DROP_COUNT.with(|count| assert_eq!(count.get(), 1));
+}
+
 #[Reflect]
 #[derive(Debug, Eq, PartialEq)]
 pub struct Profile {
