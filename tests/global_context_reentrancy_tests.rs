@@ -10,6 +10,7 @@ use std::fs;
 use std::io;
 use std::io::Read;
 use std::io::Write;
+use std::process::Child;
 use std::process::Command;
 use std::process::ExitStatus;
 use std::process::Stdio;
