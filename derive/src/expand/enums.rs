@@ -249,10 +249,10 @@ fn expand_v4(declaration: TypeDeclarationIr, context: &ExpansionContext) -> syn:
             let get_mut = format_ident!("get_mut_variant_{index}_field_{field_index}");
             let ty = &field.ty.tokens;
             let binding = format_ident!("field_value");
-            let (pattern, mutable_pattern) = if let Some(field_name) = &field.name {
+            let (get_body, get_mut_body) = if let Some(field_name) = &field.name {
                 (
-                    quote!(Self::#variant_name { #field_name: #binding, .. } => #binding, _ => ::core::unreachable!("field is only active for its variant")),
-                    quote!(Self::#variant_name { #field_name: #binding, .. } => #binding, _ => ::core::unreachable!("field is only active for its variant")),
+                    quote!(match value { Self::#variant_name { #field_name: #binding, .. } => #binding, _ => ::core::unreachable!("field is only active for its variant") }),
+                    quote!(match value { Self::#variant_name { #field_name: #binding, .. } => #binding, _ => ::core::unreachable!("field is only active for its variant") }),
                 )
             } else {
                 (
@@ -265,12 +265,12 @@ fn expand_v4(declaration: TypeDeclarationIr, context: &ExpansionContext) -> syn:
                 #(#cfg)*
                 #(#cfg_field)*
                 fn #get(value: &Self) -> & #ty {
-                    match value { #pattern }
+                    #get_body
                 }
                 #(#cfg)*
                 #(#cfg_field)*
                 fn #get_mut(value: &mut Self) -> &mut #ty {
-                    match value { #mutable_pattern }
+                    #get_mut_body
                 }
             });
             let source_name = field
@@ -550,9 +550,10 @@ fn source_enum(declaration: &TypeDeclarationIr) -> Vec<syn::Variant> {
     data.variants.into_iter().collect()
 }
 
-/// Builds tuple-variant patterns that account for source fields removed by
-/// conditional compilation. Each cfg alternative has its own pattern because
-/// Rust does not permit cfg attributes on individual tuple-pattern elements.
+/// Builds tuple-variant accessors that account for source fields removed by
+/// conditional compilation. Local macros advance the prefix without generating
+/// every combination because Rust does not permit cfg attributes on individual
+/// tuple-pattern elements.
 ///
 /// # Parameters
 ///
@@ -568,50 +569,56 @@ fn tuple_field_patterns(
     variant_name: &Ident,
     binding: &Ident,
 ) -> TokenStream {
-    let mut conditional_prefix = Vec::new();
-    let mut fixed_prefix = Vec::new();
-    for source_index in 0..field_index {
+    let final_macro = format_ident!("__qbr_enum_tuple_pattern_final_{}_{}", variant_index, field_index);
+    let mut definitions = vec![quote! {
+        macro_rules! #final_macro {
+            ($value:expr, $binding:ident; $($prefix:tt)*) => {
+                match $value {
+                    Self::#variant_name($($prefix)* $binding, ..) => $binding,
+                    _ => ::core::unreachable!("field is only active for its variant"),
+                }
+            };
+        }
+    }];
+    for source_index in (0..field_index).rev() {
         let cfg = super::generics::field_cfg_attributes(declaration, Some(variant_index), source_index);
-        if cfg.is_empty() {
-            fixed_prefix.push(source_index);
+        let current = format_ident!("__qbr_enum_tuple_pattern_step_{}_{}_{}", variant_index, field_index, source_index);
+        let next = if source_index + 1 == field_index {
+            final_macro.clone()
         } else {
-            conditional_prefix.push((source_index, super::generics::field_presence_predicate(&cfg)));
+            format_ident!("__qbr_enum_tuple_pattern_step_{}_{}_{}", variant_index, field_index, source_index + 1)
+        };
+        let append = quote!(#next!($value, $binding; $($prefix)* _,));
+        if cfg.is_empty() {
+            definitions.push(quote! {
+                macro_rules! #current {
+                    ($value:expr, $binding:ident; $($prefix:tt)*) => { #append };
+                }
+            });
+        } else {
+            let predicate = super::generics::field_presence_predicate(&cfg);
+            let omit = quote!(#next!($value, $binding; $($prefix)*));
+            definitions.push(quote! {
+                #[cfg(#predicate)]
+                macro_rules! #current {
+                    ($value:expr, $binding:ident; $($prefix:tt)*) => { #append };
+                }
+                #[cfg(not(#predicate))]
+                macro_rules! #current {
+                    ($value:expr, $binding:ident; $($prefix:tt)*) => { #omit };
+                }
+            });
         }
     }
-
-    let alternatives = 1_usize << conditional_prefix.len();
-    let arms = (0..alternatives).map(|mask| {
-        let mut cfg_terms = Vec::new();
-        let mut prefix = Vec::new();
-        let mut conditional_index = 0;
-        for source_index in 0..field_index {
-            if fixed_prefix.contains(&source_index) {
-                prefix.push(quote!(_));
-                continue;
-            }
-            let (_, predicate) = &conditional_prefix[conditional_index];
-            let present = mask & (1 << conditional_index) != 0;
-            if present {
-                cfg_terms.push(quote!(#predicate));
-                prefix.push(quote!(_));
-            } else {
-                cfg_terms.push(quote!(not(#predicate)));
-            }
-            conditional_index += 1;
-        }
-        let cfg = if cfg_terms.is_empty() {
-            TokenStream::new()
-        } else {
-            quote!(#[cfg(all(#(#cfg_terms),*))])
-        };
-        let pattern = if prefix.is_empty() {
-            quote!(Self::#variant_name(#binding, ..))
-        } else {
-            quote!(Self::#variant_name(#(#prefix,)* #binding, ..))
-        };
-        quote!(#cfg #pattern => #binding,)
-    });
-    quote!(#(#arms)* _ => ::core::unreachable!("field is only active for its variant"))
+    let entry = if field_index == 0 {
+        final_macro
+    } else {
+        format_ident!("__qbr_enum_tuple_pattern_step_{}_{}_0", variant_index, field_index)
+    };
+    quote! {
+        #(#definitions)*
+        #entry!(value, #binding;)
+    }
 }
 
 /// Reports whether a source variant contains a field marked `reflect(skip)`.
@@ -698,7 +705,6 @@ fn enum_variant_provider_mode(
         .map(|position| format_ident!("field_{position}"))
         .collect();
     let mut downcasts = Vec::new();
-    let mut updates = Vec::new();
     for (position, (field, variable)) in fields.iter().zip(&variables).enumerate() {
         let ty = &field.ty.tokens;
         let position = syn::Index::from(position);
@@ -707,34 +713,16 @@ fn enum_variant_provider_mode(
             .expect("validated construction field must be present")
             .downcast::<#ty>().unwrap_or_else(|_| ::core::unreachable!("validated construction field type"));),
         );
-        updates.push(
-            quote!(if let ::core::option::Option::Some(replacement) = fields.get_mut(#position).and_then(::core::option::Option::take) {
-                #variable = replacement.downcast::<#ty>()
-                    .unwrap_or_else(|_| ::core::unreachable!("validated update field type"));
-            }),
-        );
     }
-    let (destructure, updated_value, created_value) = match variant.kind {
-        VariantKindIr::Unit => (
-            quote!(let Self::#variant_name = value else { ::core::unreachable!("validated active enum variant") };),
-            quote!(Self::#variant_name),
-            quote!(Self::#variant_name),
-        ),
-        VariantKindIr::Tuple => (
-            quote!(let Self::#variant_name(#(mut #variables),*) = value else { ::core::unreachable!("validated active enum variant") };),
-            quote!(Self::#variant_name(#(#variables),*)),
-            quote!(Self::#variant_name(#(#variables),*)),
-        ),
+    let created_value = match variant.kind {
+        VariantKindIr::Unit => quote!(Self::#variant_name),
+        VariantKindIr::Tuple => quote!(Self::#variant_name(#(#variables),*)),
         VariantKindIr::Struct => {
             let field_names: Vec<_> = fields
                 .iter()
                 .map(|field| field.name.as_ref().expect("named variant field"))
                 .collect();
-            (
-                quote!(let Self::#variant_name { #(#field_names: mut #variables),* } = value else { ::core::unreachable!("validated active enum variant") };),
-                quote!(Self::#variant_name { #(#field_names: #variables),* }),
-                quote!(Self::#variant_name { #(#field_names: #variables),* }),
-            )
+            quote!(Self::#variant_name { #(#field_names: #variables),* })
         }
     };
     let methods = quote! {
@@ -742,10 +730,8 @@ fn enum_variant_provider_mode(
             #(#downcasts)*
             #created_value
         }
-        fn #update_name(value: Self, mut fields: ::std::vec::Vec<::core::option::Option<#facade::__private::codegen_v4::value::DynamicOwned<#facade::__private::codegen_v4::value::#mode>>>) -> Self {
-            #destructure
-            #(#updates)*
-            #updated_value
+        fn #update_name(value: Self, _fields: ::std::vec::Vec<::core::option::Option<#facade::__private::codegen_v4::value::DynamicOwned<#facade::__private::codegen_v4::value::#mode>>>) -> Self {
+            value
         }
     };
     let provider = quote! {
@@ -824,6 +810,7 @@ mod tests {
     use quote::quote;
 
     use super::expand;
+    use super::tuple_field_patterns;
     use crate::expand::ExpansionContext;
     use crate::ir::DeclarationIr;
     use crate::ir::MacroKind;
@@ -894,8 +881,70 @@ mod tests {
 
         assert!(generated.contains("ConstructionAvailability :: Unavailable"));
         assert!(!generated.contains("ConstructProvider"));
-        assert!(generated.contains("Self :: Tuple (field_value , ..)"));
-        assert!(generated.contains("Self :: Tuple (_ , _ , field_value , ..)"));
+        assert!(generated.contains("__qbr_enum_tuple_pattern_final_1_0"));
+        assert!(generated.contains("__qbr_enum_tuple_pattern_step_1_2_0"));
         assert!(!generated.contains("\"internal\""));
+    }
+
+    #[test]
+    fn test_tuple_field_pattern_expansion_is_linear_for_shared_conditions() {
+        let mut fields = quote!();
+        for _ in 0..20 {
+            fields.extend(quote!(#[cfg(feature = "shared")] u8,));
+        }
+        fields.extend(quote!(u16,));
+        let parsed = parse_and_validate_declaration(
+            MacroKind::Derive,
+            TokenStream::new(),
+            quote! { enum Fixture { Tuple(#fields) } },
+        )
+        .expect("the conditional tuple fixture should parse");
+        let DeclarationIr::Type(declaration) = parsed.declaration else {
+            panic!("the fixture should be an enum");
+        };
+
+        let generated = tuple_field_patterns(
+            &declaration,
+            0,
+            20,
+            &syn::Ident::new("Tuple", proc_macro2::Span::call_site()),
+            &syn::Ident::new("field_value", proc_macro2::Span::call_site()),
+        )
+        .to_string();
+        let branch_count = generated.matches("macro_rules ! __qbr_enum_tuple_pattern_step_0_20_").count();
+        assert_eq!(branch_count, 40, "each optional source field emits two local macro branches");
+        assert!(generated.contains("__qbr_enum_tuple_pattern_final_0_20"));
+    }
+
+    #[test]
+    fn test_tuple_field_pattern_expansion_keeps_fixed_and_conditional_prefixes() {
+        let parsed = parse_and_validate_declaration(
+            MacroKind::Derive,
+            TokenStream::new(),
+            quote! {
+                enum Fixture {
+                    Tuple(u8, #[cfg(feature = "left")] u16, u32, #[cfg(feature = "right")] u64, u128),
+                }
+            },
+        )
+        .expect("the mixed conditional tuple fixture should parse");
+        let DeclarationIr::Type(declaration) = parsed.declaration else {
+            panic!("the fixture should be an enum");
+        };
+
+        let generated = tuple_field_patterns(
+            &declaration,
+            0,
+            4,
+            &syn::Ident::new("Tuple", proc_macro2::Span::call_site()),
+            &syn::Ident::new("field_value", proc_macro2::Span::call_site()),
+        )
+        .to_string();
+        let branch_count = generated.matches("macro_rules ! __qbr_enum_tuple_pattern_step_0_4_").count();
+        assert_eq!(branch_count, 6, "fixed fields emit one branch and conditional fields emit two");
+        assert!(generated.contains("cfg (all (feature = \"left\"))"));
+        assert!(generated.contains("cfg (not (all (feature = \"left\")))"));
+        assert!(generated.contains("cfg (all (feature = \"right\"))"));
+        assert!(generated.contains("__qbr_enum_tuple_pattern_final_0_4"));
     }
 }

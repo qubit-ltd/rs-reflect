@@ -216,6 +216,70 @@ mod tests {
         assert_eq!(tuple.fields().len(), 2);
         #[cfg(not(feature = "extra-members"))]
         assert_eq!(tuple.fields().len(), 1);
+        let mut tuple_value = Choice::Tuple(
+            1,
+            #[cfg(feature = "extra-members")]
+            2,
+            #[cfg(all(feature = "nested-enum-members", feature = "extra-members"))]
+            3,
+        );
+        let first = tuple.field("0").expect("first tuple field exists");
+        assert_eq!(first.index(), 0);
+        assert_eq!(
+            *first
+                .get::<Choice, u8>(&tuple_value)
+                .expect("first field is readable"),
+            1
+        );
+        *first
+            .get_mut::<Choice, u8>(&mut tuple_value)
+            .expect("first field is mutable") = 10;
+        assert_eq!(
+            *first
+                .get::<Choice, u8>(&tuple_value)
+                .expect("updated first field is readable"),
+            10
+        );
+        #[cfg(feature = "extra-members")]
+        {
+            let second = tuple.field("1").expect("conditional tuple field exists");
+            assert_eq!(second.index(), 1);
+            assert_eq!(
+                *second
+                    .get::<Choice, u16>(&tuple_value)
+                    .expect("conditional field is readable"),
+                2
+            );
+            *second
+                .get_mut::<Choice, u16>(&mut tuple_value)
+                .expect("conditional field is mutable") = 20;
+            assert_eq!(
+                *second
+                    .get::<Choice, u16>(&tuple_value)
+                    .expect("updated conditional field is readable"),
+                20
+            );
+        }
+        #[cfg(all(feature = "nested-enum-members", feature = "extra-members"))]
+        {
+            let third = tuple.field("2").expect("nested conditional tuple field exists");
+            assert_eq!(third.index(), 2);
+            assert_eq!(
+                *third
+                    .get::<Choice, u32>(&tuple_value)
+                    .expect("nested field is readable"),
+                3
+            );
+            *third
+                .get_mut::<Choice, u32>(&mut tuple_value)
+                .expect("nested field is mutable") = 30;
+            assert_eq!(
+                *third
+                    .get::<Choice, u32>(&tuple_value)
+                    .expect("updated nested field is readable"),
+                30
+            );
+        }
         #[cfg(all(feature = "nested-enum-members", feature = "extra-members"))]
         assert!(choice.variant("Nested").is_ok());
         #[cfg(not(all(feature = "nested-enum-members", feature = "extra-members")))]
