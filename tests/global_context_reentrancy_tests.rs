@@ -7,6 +7,7 @@
 // =============================================================================
 
 use std::fs;
+use std::io;
 use std::io::Read;
 use std::io::Write;
 use std::process::Command;
@@ -70,6 +71,12 @@ fn test_public_registration_callback_reentry_child() {
             let path = std::env::var_os("QUBIT_REFLECT_REENTRANCY_MARKER")
                 .expect("timeout mode requires marker path");
             fs::write(path, b"child-timed-out-after-marker").expect("write timeout marker");
+            let mut stdout = io::stdout().lock();
+            writeln!(stdout, "timeout child stdout").expect("write timeout stdout");
+            stdout.flush().expect("flush timeout stdout");
+            let mut stderr = io::stderr().lock();
+            writeln!(stderr, "timeout child stderr").expect("write timeout stderr");
+            stderr.flush().expect("flush timeout stderr");
             loop {
                 thread::sleep(Duration::from_secs(1));
             }
@@ -79,7 +86,7 @@ fn test_public_registration_callback_reentry_child() {
 }
 
 struct ChildOutput {
-    status: Option<ExitStatus>,
+    status: ExitStatus,
     timed_out: bool,
     process_error: Option<String>,
     stdout: Vec<u8>,
@@ -96,7 +103,39 @@ fn drain<R: Read + Send + 'static>(mut reader: R) -> thread::JoinHandle<Vec<u8>>
     })
 }
 
+fn retry_kill_and_reap(child: &mut std::process::Child) -> (ExitStatus, String) {
+    let mut recovery_errors = Vec::new();
+    loop {
+        // Do not return while the child may still be live: the caller must
+        // join both pipe readers before it can safely collect and remove the marker.
+        match child.try_wait() {
+            Ok(Some(status)) => return (status, recovery_errors.join("; ")),
+            Ok(None) => {}
+            Err(error) => recovery_errors.push(format!("try_wait: {error}")),
+        }
+
+        match child.kill() {
+            Ok(()) => {
+                return (
+                    child.wait().expect("reap child after fallback kill"),
+                    recovery_errors.join("; "),
+                );
+            }
+            Err(error) => recovery_errors.push(format!("kill retry: {error}")),
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
 fn run_child(mode: &str, timeout: Duration) -> ChildOutput {
+    run_child_with_kill(mode, timeout, Child::kill)
+}
+
+fn run_child_with_kill(
+    mode: &str,
+    timeout: Duration,
+    mut kill_child: impl FnMut(&mut std::process::Child) -> io::Result<()>,
+) -> ChildOutput {
     let marker = std::env::temp_dir().join(format!(
         "qubit-reflect-reentrancy-{}-{}",
         std::process::id(),
@@ -121,58 +160,34 @@ fn run_child(mode: &str, timeout: Duration) -> ChildOutput {
     let deadline = Instant::now() + timeout;
     let (status, timed_out, process_error) = loop {
         if let Some(status) = child.try_wait().expect("poll child") {
-            break (Some(status), false, None);
+            break (status, false, None);
         }
         if Instant::now() >= deadline {
             match child.try_wait().expect("check child before timeout kill") {
-                Some(status) => break (Some(status), true, None),
-                None => match child.kill() {
-                    Ok(()) => {
-                        break (
-                            Some(child.wait().expect("reap timed-out child")),
-                            true,
-                            None,
-                        );
-                    }
-                    Err(kill_error) => match child.try_wait() {
-                        Ok(Some(status)) => break (Some(status), true, None),
-                        Ok(None) => {
-                            break (
-                                None,
-                                true,
-                                Some(format!(
-                                    "failed to kill timed-out child, which is still running: {kill_error}"
-                                )),
-                            );
+                Some(status) => break (status, true, None),
+                None => {
+                    let initial_kill_error = match kill_child(&mut child) {
+                        Ok(()) => {
+                            break (child.wait().expect("reap timed-out child"), true, None);
                         }
-                        Err(wait_error) => {
-                            break (
-                                None,
-                                true,
-                                Some(format!(
-                                    "failed to kill timed-out child ({kill_error}) and could not confirm its exit ({wait_error})"
-                                )),
-                            );
-                        }
-                    },
-                },
+                        Err(error) => error,
+                    };
+                    let (status, recovery_errors) = retry_kill_and_reap(&mut child);
+                    break (
+                        status,
+                        true,
+                        Some(format!(
+                            "initial kill failed ({initial_kill_error}); child was reaped after fallback termination (recovery errors: {recovery_errors})"
+                        )),
+                    );
+                }
             }
         }
         thread::sleep(Duration::from_millis(10));
     };
 
-    let (stdout, stderr) = if status.is_some() {
-        (
-            stdout.join().expect("join stdout reader"),
-            stderr.join().expect("join stderr reader"),
-        )
-    } else {
-        // The child may still be alive after an unexpected kill failure. Drop
-        // the handles instead of waiting indefinitely for pipe closure.
-        drop(stdout);
-        drop(stderr);
-        (Vec::new(), Vec::new())
-    };
+    let stdout = stdout.join().expect("join stdout reader");
+    let stderr = stderr.join().expect("join stderr reader");
     let marker_contents = fs::read(&marker).ok();
     let marker_removed = fs::remove_file(&marker).is_ok();
 
@@ -191,10 +206,7 @@ fn run_child(mode: &str, timeout: Duration) -> ChildOutput {
 fn test_public_registration_callback_reentry_is_bounded() {
     let output = run_child("reentry", Duration::from_secs(5));
     assert!(
-        output
-            .status
-            .as_ref()
-            .is_some_and(|status| status.success())
+        output.status.success()
             && !output.timed_out
             && output.process_error.is_none()
             && output.marker_contents.as_deref() == Some(b"callback-entered")
@@ -214,7 +226,7 @@ fn test_public_registration_callback_reentry_is_bounded() {
 #[test]
 fn test_child_failure_collects_diagnostic_and_removes_marker() {
     let output = run_child("failure", Duration::from_secs(5));
-    assert_eq!(output.status.as_ref().and_then(ExitStatus::code), Some(23));
+    assert_eq!(output.status.code(), Some(23));
     assert!(!output.timed_out);
     assert!(output.process_error.is_none());
     assert_eq!(
@@ -238,15 +250,47 @@ fn test_child_timeout_is_killed_reaped_and_marker_removed() {
         output.process_error
     );
     assert!(output.timed_out);
+    assert!(!output.status.success());
+    assert_eq!(
+        output.marker_contents.as_deref(),
+        Some(b"child-timed-out-after-marker".as_slice())
+    );
+    assert!(output.marker_removed);
+}
+
+#[test]
+fn test_child_kill_failure_fallback_reaps_drains_and_cleans_before_reporting() {
+    let mut inject_kill_failure = true;
+    let output = run_child_with_kill("timeout", Duration::from_secs(1), |child| {
+        if inject_kill_failure {
+            inject_kill_failure = false;
+            Err(io::Error::other("injected initial kill failure"))
+        } else {
+            child.kill()
+        }
+    });
+
+    assert!(output.timed_out);
+    assert!(!output.status.success());
     assert!(
-        output
-            .status
-            .as_ref()
-            .is_some_and(|status| !status.success())
+        String::from_utf8_lossy(&output.stdout).contains("timeout child stdout"),
+        "expected drained stdout: {}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("timeout child stderr"),
+        "expected drained stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
     );
     assert_eq!(
         output.marker_contents.as_deref(),
         Some(b"child-timed-out-after-marker".as_slice())
     );
     assert!(output.marker_removed);
+    assert!(
+        output
+            .process_error
+            .as_deref()
+            .is_some_and(|error| { error.contains("injected initial kill failure") })
+    );
 }
