@@ -2,7 +2,7 @@
 name = "qubit-reflect"
 version.workspace = true
 edition = "2024"
-rust-version = "1.94"
+rust-version = "1.100.1"
 authors = ["Haixing Hu <starfish.hu@gmail.com>"]
 license = "Apache-2.0"
 repository = "https://github.com/qubit-ltd/rs-reflect"
@@ -56,6 +56,7 @@ ecosystem-types = ["dep:bigdecimal", "dep:time", "dep:uuid"]
 qubit-types = ["dep:qubit-datatype", "dep:qubit-id"]
 
 [dependencies]
+qubit-atomic = { version = "0.19", path = "../rs-atomic" }
 bigdecimal = { version = "^0.4", optional = true }
 inventory = "^0.3"
 thiserror = "^2.0"
