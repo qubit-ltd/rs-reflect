@@ -49,7 +49,7 @@ resolver = "3"
 version = "0.3.0"
 
 [workspace.dependencies]
-qubit-atomic = { version = "0.19", path = "../rs-atomic" }
+qubit-atomic = "0.19"
 
 [workspace.metadata.rs-infra]
 verify-path-dependency-branches = true
