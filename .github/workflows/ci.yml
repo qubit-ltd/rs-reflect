@@ -19,6 +19,8 @@ concurrency:
 
 jobs:
   rust-ci:
+    with:
+      derive-coverage: true
     permissions:
       contents: read
       pull-requests: write
