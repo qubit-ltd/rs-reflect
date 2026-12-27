@@ -2,12 +2,11 @@
 name = "qubit-reflect-derive"
 version.workspace = true
 edition = "2024"
-rust-version = "1.94"
+rust-version = "1.100.1"
 authors = ["Haixing Hu <starfish.hu@gmail.com>"]
 license = "Apache-2.0"
 repository = "https://github.com/qubit-ltd/rs-reflect"
 description = "Procedural macros for qubit-reflect"
-homepage = "https://github.com/qubit-ltd/rs-reflect"
 readme = "README.md"
 keywords = ["reflection", "metadata", "derive", "macro", "qubit"]
 categories = ["development-tools"]

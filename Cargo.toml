@@ -7,7 +7,6 @@ authors = ["Haixing Hu <starfish.hu@gmail.com>"]
 license = "Apache-2.0"
 repository = "https://github.com/qubit-ltd/rs-reflect"
 description = "Macro-based structural and executable reflection for Rust"
-homepage = "https://github.com/qubit-ltd/rs-reflect"
 readme = "README.md"
 keywords = ["reflection", "metadata", "derive", "macro", "qubit"]
 categories = ["development-tools"]
@@ -47,16 +46,7 @@ resolver = "3"
 
 [workspace.package]
 version = "0.3.0"
-
-[workspace.dependencies]
-qubit-atomic = "0.19"
-
-[workspace.metadata.rs-infra]
-verify-path-dependency-branches = true
-
-[workspace.metadata.rs-infra.path-dependencies."../rs-atomic"]
-git = "https://github.com/qubit-ltd/rs-atomic.git"
-branch = "dev"
+rust-version = "1.100.1"
 
 [features]
 default = ["derive"]
@@ -66,14 +56,14 @@ ecosystem-types = ["dep:bigdecimal", "dep:time", "dep:uuid"]
 qubit-types = ["dep:qubit-datatype", "dep:qubit-id"]
 
 [dependencies]
-qubit-atomic.workspace = true
 bigdecimal = { version = "^0.4", optional = true }
 inventory = "^0.3"
 thiserror = "^2.0"
 time = { version = "^0.3", default-features = false, features = ["std", "serde", "formatting", "parsing", "macros"], optional = true }
 uuid = { version = "^1.29", optional = true }
 
-qubit-datatype = { version = "^0.16", optional = true }
+qubit-atomic = "^0.19"
+qubit-datatype = { version = "^0.17", optional = true }
 qubit-id = { version = "^0.8", default-features = false, optional = true }
 qubit-reflect-derive = { version = "^0.3", path = "derive", optional = true }
 
@@ -123,6 +113,35 @@ name = "panic_abort_invocation_tests"
 path = "tests/panic_abort_invocation_tests.rs"
 required-features = ["derive"]
 
+[[test]]
+name = "vnext_api_contract_tests"
+path = "tests/vnext_api_contract_tests.rs"
+
+[[test]]
+name = "codegen_v4_trait_registration_tests"
+path = "tests/codegen_v4_trait_registration_tests.rs"
+required-features = ["derive"]
+
+[[test]]
+name = "registered_method_binding_macro_contract_tests"
+path = "tests/registered_method_binding_macro_contract_tests.rs"
+required-features = ["derive"]
+
+[[test]]
+name = "type_descriptor_generic_arguments_tests"
+path = "tests/type_descriptor_generic_arguments_tests.rs"
+required-features = ["derive"]
+
+[[test]]
+name = "raw_generic_parameter_tests"
+path = "tests/raw_generic_parameter_tests.rs"
+required-features = ["derive"]
+
+[[test]]
+name = "type_expression_fuzz_model_tests"
+path = "tests/internal/type_expression_fuzz_model_tests.rs"
+required-features = ["derive"]
+
 [[bin]]
 name = "panic_abort_invocation_fixture"
 path = "tests/fixtures/panic_abort_invocation.rs"
@@ -162,35 +181,6 @@ required-features = ["derive"]
 [[bench]]
 name = "trait_cache_lookup"
 harness = false
-required-features = ["derive"]
-
-[[test]]
-name = "vnext_api_contract_tests"
-path = "tests/vnext_api_contract_tests.rs"
-
-[[test]]
-name = "codegen_v4_trait_registration_tests"
-path = "tests/codegen_v4_trait_registration_tests.rs"
-required-features = ["derive"]
-
-[[test]]
-name = "registered_method_binding_macro_contract_tests"
-path = "tests/registered_method_binding_macro_contract_tests.rs"
-required-features = ["derive"]
-
-[[test]]
-name = "type_descriptor_generic_arguments_tests"
-path = "tests/type_descriptor_generic_arguments_tests.rs"
-required-features = ["derive"]
-
-[[test]]
-name = "raw_generic_parameter_tests"
-path = "tests/raw_generic_parameter_tests.rs"
-required-features = ["derive"]
-
-[[test]]
-name = "type_expression_fuzz_model_tests"
-path = "tests/internal/type_expression_fuzz_model_tests.rs"
 required-features = ["derive"]
 
 [[bench]]
