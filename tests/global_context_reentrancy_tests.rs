@@ -18,6 +18,7 @@ use std::thread;
 use std::time::Duration;
 use std::time::Instant;
 
+use qubit_atomic::atomic::primitive::AtomicUsize;
 use qubit_reflect::descriptor::Reflect;
 use qubit_reflect::descriptor::TypeRegistration;
 
@@ -38,6 +39,10 @@ impl Reflect for ReentrantFixture {
 qubit_reflect::__private::codegen_v4::registration::submit_type!(ReentrantFixture);
 
 const CHILD_WATCHDOG_GRACE: Duration = Duration::from_secs(2);
+const CHILD_STARTUP_TIMEOUT: Duration = Duration::from_secs(30);
+const CHILD_TIMEOUT: Duration = Duration::from_millis(100);
+const CHILD_TIMEOUT_MARKER: &[u8] = b"child-timed-out-after-marker";
+static NEXT_MARKER_ID: AtomicUsize = AtomicUsize::const_new(0);
 
 #[test]
 fn test_public_registration_callback_reentry_child() {
@@ -48,12 +53,13 @@ fn test_public_registration_callback_reentry_child() {
         .expect("child watchdog duration")
         .parse::<u64>()
         .expect("child watchdog duration is a u64");
-    thread::spawn(move || {
-        thread::sleep(Duration::from_millis(watchdog_millis));
-        std::process::exit(124);
-    });
+    let watchdog = Duration::from_millis(watchdog_millis);
     match mode.to_str().expect("child mode is valid UTF-8") {
         "reentry" => {
+            thread::spawn(move || {
+                thread::sleep(watchdog);
+                std::process::exit(124);
+            });
             let panic = match std::panic::catch_unwind(|| qubit_reflect::ReflectionContext::global().types()) {
                 Ok(_) => panic!("recursive global initialization must panic"),
                 Err(panic) => panic,
@@ -75,17 +81,19 @@ fn test_public_registration_callback_reentry_child() {
             std::process::exit(23);
         }
         "timeout" => {
+            // Reproduce a child that takes longer than the timeout to become
+            // ready.
+            thread::sleep(CHILD_TIMEOUT * 2);
             let path = std::env::var_os("QUBIT_REFLECT_REENTRANCY_MARKER").expect("timeout mode requires marker path");
-            fs::write(path, b"child-timed-out-after-marker").expect("write timeout marker");
             let mut stdout = io::stdout().lock();
             writeln!(stdout, "timeout child stdout").expect("write timeout stdout");
             stdout.flush().expect("flush timeout stdout");
             let mut stderr = io::stderr().lock();
             writeln!(stderr, "timeout child stderr").expect("write timeout stderr");
             stderr.flush().expect("flush timeout stderr");
-            loop {
-                thread::sleep(Duration::from_secs(1));
-            }
+            fs::write(path, CHILD_TIMEOUT_MARKER).expect("write timeout marker");
+            thread::sleep(watchdog);
+            std::process::exit(124);
         }
         _ => panic!("unknown child mode"),
     }
@@ -132,8 +140,9 @@ fn run_child_with_kill(
     mut kill_child: impl FnMut(&mut std::process::Child) -> io::Result<()>,
 ) -> ChildOutput {
     let marker = std::env::temp_dir().join(format!(
-        "qubit-reflect-reentrancy-{}-{}",
+        "qubit-reflect-reentrancy-{}-{}-{}",
         std::process::id(),
+        NEXT_MARKER_ID.relaxed().fetch_add(1),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .expect("system clock after epoch")
@@ -158,10 +167,20 @@ fn run_child_with_kill(
     let stdout = drain(child.stdout.take().expect("child stdout pipe"));
     let stderr = drain(child.stderr.take().expect("child stderr pipe"));
 
-    let deadline = Instant::now() + timeout;
+    let mut awaiting_marker = mode == "timeout";
+    let mut deadline = Instant::now()
+        + if awaiting_marker {
+            CHILD_STARTUP_TIMEOUT
+        } else {
+            timeout
+        };
     let (status, timed_out, process_error) = loop {
         if let Some(status) = child.try_wait().expect("poll child") {
             break (status, false, None);
+        }
+        if awaiting_marker && fs::read(&marker).is_ok_and(|contents| contents == CHILD_TIMEOUT_MARKER) {
+            awaiting_marker = false;
+            deadline = Instant::now() + timeout;
         }
         if Instant::now() >= deadline {
             match child.try_wait().expect("check child before timeout kill") {
@@ -243,7 +262,7 @@ fn test_child_failure_collects_diagnostic_and_removes_marker() {
 
 #[test]
 fn test_child_timeout_is_killed_reaped_and_marker_removed() {
-    let output = run_child("timeout", Duration::from_millis(100));
+    let output = run_child("timeout", CHILD_TIMEOUT);
     assert!(
         output.process_error.is_none(),
         "child process management failed: {:?}",
@@ -251,10 +270,7 @@ fn test_child_timeout_is_killed_reaped_and_marker_removed() {
     );
     assert!(output.timed_out);
     assert!(!output.status.success());
-    assert_eq!(
-        output.marker_contents.as_deref(),
-        Some(b"child-timed-out-after-marker".as_slice())
-    );
+    assert_eq!(output.marker_contents.as_deref(), Some(CHILD_TIMEOUT_MARKER));
     assert!(output.marker_removed);
 }
 
@@ -283,10 +299,7 @@ fn test_child_kill_failure_fallback_reaps_drains_and_cleans_before_reporting() {
         "expected drained stderr: {}",
         String::from_utf8_lossy(&output.stderr)
     );
-    assert_eq!(
-        output.marker_contents.as_deref(),
-        Some(b"child-timed-out-after-marker".as_slice())
-    );
+    assert_eq!(output.marker_contents.as_deref(), Some(CHILD_TIMEOUT_MARKER));
     assert!(output.marker_removed);
     assert!(
         output
