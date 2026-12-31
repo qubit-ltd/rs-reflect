@@ -64,7 +64,7 @@ uuid = { version = "^1.29", optional = true }
 
 qubit-atomic = "^0.19"
 qubit-datatype = { version = "^0.17", optional = true }
-qubit-id = { version = "^0.8", default-features = false, optional = true }
+qubit-id = { version = "^0.8", default-features = false, optional = true , path = "../rs-id" }
 qubit-reflect-derive = { version = "^0.3", path = "derive", optional = true }
 
 [dev-dependencies]
