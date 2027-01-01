@@ -1,13 +1,33 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-export PATH="${RS_REFLECT_CARGO_FUZZ_PATH:?missing original PATH}"
+shim_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+
+# The managed CI entrypoint can prepend the shim without saving the old PATH.
+# Keep the tool directories it supplies, but remove any entry that resolves to this shim.
+remaining_path="${PATH}:"
+cargo_fuzz_path=
+separator=
+while [[ -n "$remaining_path" ]]; do
+    directory=${remaining_path%%:*}
+    remaining_path=${remaining_path#*:}
+    if [[ "${directory:-.}/cargo-fuzz" -ef "$shim_dir/cargo-fuzz" ]]; then
+        continue
+    fi
+    cargo_fuzz_path+="$separator$directory"
+    separator=:
+done
+if [[ -z "$separator" ]]; then
+    echo "error: no PATH entries remain after removing the rs-reflect cargo-fuzz shim" >&2
+    exit 127
+fi
+export PATH="$cargo_fuzz_path"
+
 case "${2:-}" in
     build|run) ;;
     *) exec cargo-fuzz "$@" ;;
 esac
 
-shim_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 ignorelist="$shim_dir/asan-ignorelist.txt"
 if [[ "$ignorelist" == *[[:space:]]* ]]; then
     # cargo-fuzz forwards RUSTFLAGS as a whitespace-delimited string.

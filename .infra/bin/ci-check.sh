@@ -52,8 +52,8 @@ if [[ "${RUNNER_ENVIRONMENT:-}" != "github-hosted" && $# -eq 0 ]]; then
     fi
 fi
 
-if [[ "$(uname -s)" == Darwin ]]; then
-    export RS_REFLECT_CARGO_FUZZ_PATH="$PATH"
+if [[ $(uname -s) == Darwin ]]; then
+    export RS_FS_LOCAL_CARGO_FUZZ_PATH="$PATH"
     export PATH="$project_root/.infra/ci/darwin:$PATH"
 fi
 
