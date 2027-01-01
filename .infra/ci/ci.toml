@@ -1,4 +1,4 @@
-tasks = ["style", "clippy", "coverage-cfg-clippy", "readme", "feature-matrix", "fuzz", "coverage", "audit"]
+tasks = ["verify", "style", "clippy", "coverage-cfg-clippy", "readme", "feature-matrix", "fuzz", "coverage", "audit"]
 [local]
 fuzz_mode = "build-only"
 fuzz_seconds_per_target = 10
