@@ -15,15 +15,15 @@ Most applications should depend on `qubit-reflect` with its default `derive` fea
 
 ```toml
 [dependencies]
-qubit-reflect = "0.3"
+qubit-reflect = "^0.4"
 ```
 
 If the runtime default features are disabled, add the matching derive crate explicitly:
 
 ```toml
 [dependencies]
-qubit-reflect = { version = "0.3", default-features = false }
-qubit-reflect-derive = "0.3"
+qubit-reflect = { version = "^0.4", default-features = false }
+qubit-reflect-derive = "^0.4"
 ```
 
 Keep the runtime and derive versions aligned. Generated code calls the versioned internal `__private::codegen_v4` protocol; it is an implementation boundary, not an application API.

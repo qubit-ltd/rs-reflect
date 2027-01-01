@@ -12,7 +12,7 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "^0.4"
 qubit-atomic = { version = "^0.19" }
-qubit-reflect = { path = "..", version = "^0.3" }
+qubit-reflect = { path = ".."}
 
 [[bin]]
 name = "id_parser"

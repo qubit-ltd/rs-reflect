@@ -15,15 +15,15 @@
 
 ```toml
 [dependencies]
-qubit-reflect = "0.3"
+qubit-reflect = "^0.4"
 ```
 
 如果关闭 runtime 的默认 feature，则显式添加匹配版本的 derive crate：
 
 ```toml
 [dependencies]
-qubit-reflect = { version = "0.3", default-features = false }
-qubit-reflect-derive = "0.3"
+qubit-reflect = { version = "^0.4", default-features = false }
+qubit-reflect-derive = "^0.4"
 ```
 
 runtime 与 derive 版本应保持一致。生成代码会调用带版本号的内部 `__private::codegen_v4` 协议；它是实现边界，不是应用 API。

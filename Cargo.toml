@@ -45,7 +45,7 @@ exclude = [
 resolver = "3"
 
 [workspace.package]
-version = "0.3.0"
+version = "0.4.0"
 rust-version = "1.100.1"
 
 [features]
@@ -63,9 +63,9 @@ time = { version = "^0.3", default-features = false, features = ["std", "serde",
 uuid = { version = "^1.29", optional = true }
 
 qubit-atomic = "^0.19"
-qubit-datatype = { version = "^0.17", optional = true }
-qubit-id = { version = "^0.8", default-features = false, optional = true , path = "../rs-id" }
-qubit-reflect-derive = { version = "^0.3", path = "derive", optional = true }
+qubit-datatype = { version = "^0.18", optional = true }
+qubit-id = { version = "^0.9", default-features = false, optional = true }
+qubit-reflect-derive = { version = "^0.4", path = "derive", optional = true }
 
 [dev-dependencies]
 criterion = "^0.8"

@@ -11,6 +11,8 @@ wire-names = []
 
 [dependencies]
 async-trait = "^0.1"
-qubit-reflect = { path = "../../..", version = "^0.3" }
+qubit-reflect = { path = "../../.."}
 serde = { version = "^1.0", features = ["derive"] }
+
+[dev-dependencies]
 serde_json = "^1.0"
